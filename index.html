@@ -4101,6 +4101,7 @@ function photo(g,cls=''){
 }
 const CASE_PRICE_CAP=300_000, GIFT_PRICE_CAP=5_000_000, MAX_CHANCE=4700
 const DROP_ROLLS=10000, DROP_LIMIT=0.96, DROP_PROFIT_CAP=150_000, DEMO_START=5_000
+const PRICE_TIER_CAP=2200
 // Total plus, break-even, large-plus subset, empty-loss subset, target average.
 const DROP_PROFILES=[
  {win:3400,even:1200,big:230,empty:280,target:.91},
@@ -4538,7 +4539,7 @@ function allocate(pool,slots,price,win){
  const order=real.map((v,i)=>({i,f:v-counts[i]})).sort((a,b)=>b.f-a.f)
  const left=slots-counts.reduce((a,b)=>a+b)
  for(let j=0;j<left;j++)counts[order[j].i]++
- return pool.map((g,i)=>({gift:g.id,...(g.second!=null?{second:g.second}:{}),...(g.even?{even:true,refund:g.refund}:{}),...(g.bonus?{bonus:g.bonus}:{}),slots:counts[i],price:g.price}))
+ return pool.map((g,i)=>({gift:g.id,...(g.second!=null?{second:g.second}:{}),...(g.even?{even:true,refund:g.refund}:{}),...(g.bonus?{bonus:g.bonus}:{}),slots:counts[i],price:g.price,listedPrice:g.listedPrice}))
 }
 function diverse(rows,limit){
  const groups=new Map()
@@ -4569,7 +4570,7 @@ function balanceDrops(raw,stock,price,pair,profile){
  const add=g=>{
   if(g.price>ceiling||g.second===g.id)return
   const key=g.second==null?'s:'+g.id:[Math.min(g.id,g.second),Math.max(g.id,g.second)].join(':')
-  if(!unique.has(key)){unique.add(key);pool.push(g)}
+  if(!unique.has(key)){unique.add(key);pool.push({...g,listedPrice:g.price})}
  }
  for(const g of raw)add(g)
  const count=fn=>new Set(pool.filter(fn).map(g=>g.price)).size
@@ -4588,6 +4589,18 @@ function balanceDrops(raw,stock,price,pair,profile){
   if(high>=low&&count(g=>g.price>=low&&g.price<=high)<3)supplement(Math.min(high,price*ratio),low,high)
  }
  const lossCandidates=pool.filter(g=>g.price<price)
+ const nearPrices=new Set(lossCandidates.filter(g=>g.price*100>=price*83).map(g=>g.price))
+ // Supply more near-loss price tiers when one market quote dominates. These small
+ // explicitly displayed demo credits do not change the underlying gift valuations.
+ if(nearPrices.size<3){
+  const anchors=diverse([...lossCandidates].filter(g=>g.price*100<price*83)
+   .sort((a,b)=>b.price-a.price),5)
+  const brackets=[91,85,96,88,93]
+  for(const [i,g] of anchors.entries()){
+   const value=Math.floor(price*brackets[i]/100)
+   if(value>g.price)lossCandidates.push({...g,price:value,bonus:value-g.price})
+  }
+ }
  const nearLoss=Math.floor(price*88/100)
  if(!lossCandidates.some(g=>g.price*100>=price*83)){
   for(const g of diverse([...lossCandidates].sort((a,b)=>b.price-a.price),4)){
@@ -4602,6 +4615,12 @@ function balanceDrops(raw,stock,price,pair,profile){
  }
  const small=candidateWins.filter(g=>!isBig(g.price,price))
  if(!small.some(g=>g.price*100<=price*125))addVirtual(small,Math.min(ceiling,Math.ceil(price*112/100)))
+ else if(price<=200&&new Set(small.map(g=>g.listedPrice)).size<3){
+  for(const [i,g] of diverse(breakCandidates,2).entries()){
+   const value=Math.ceil(price*(i===0?108:119)/100)
+   small.push({...g,price:value,bonus:value-g.price})
+  }
+ }
  const big=candidateWins.filter(g=>isBig(g.price,price))
  if(!big.length)addVirtual(big,Math.min(ceiling,Math.ceil(price*215/100)))
  const exact=breakCandidates.filter(g=>g.price===price)
@@ -4641,6 +4660,30 @@ function balanceDrops(raw,stock,price,pair,profile){
    high.slots-=move;low.slots+=move;sum-=move*diff
   }
  }
+ // Redistribute excessive concentration by the gift's advertised price, not
+ // by its name or the total after a bonus. Keep sign, odds and payout bounds.
+ const type=d=>d.even?'even':isBig(d.price,price)?'big':d.price>price?'win':'loss'
+ const priced=rows.filter(d=>d.gift!=null), masses=new Map()
+ for(const d of priced)masses.set(d.listedPrice,(masses.get(d.listedPrice)||0)+d.slots)
+ const maxAllowed=Math.min(maxTotal,Math.max(sum,Math.floor(price*DROP_ROLLS*(profile.target+.005))))
+ const minAllowed=Math.min(sum,Math.floor(price*DROP_ROLLS*(profile.target-.012)))
+ for(const [listed] of [...masses].sort((a,b)=>b[1]-a[1])){
+  if(masses.get(listed)<=PRICE_TIER_CAP)continue
+  const donors=priced.filter(d=>d.listedPrice===listed).sort((a,b)=>b.slots-a.slots)
+  for(const from of donors){
+   const targets=priced.filter(d=>d.listedPrice!==listed&&type(d)===type(from))
+    .sort((a,b)=>Math.abs(a.price-from.price)-Math.abs(b.price-from.price)||(masses.get(a.listedPrice)-masses.get(b.listedPrice)))
+   for(const to of targets){
+    if(masses.get(listed)<=PRICE_TIER_CAP||from.slots<=1)break
+    const delta=to.price-from.price
+    const budget=delta>0?Math.floor((maxAllowed-sum)/delta):delta<0?Math.floor((sum-minAllowed)/-delta):DROP_ROLLS
+    const move=Math.min(budget,from.slots-1,masses.get(listed)-PRICE_TIER_CAP,PRICE_TIER_CAP-masses.get(to.listedPrice))
+    if(move<=0)continue
+    from.slots-=move;to.slots+=move;sum+=delta*move
+    masses.set(listed,masses.get(listed)-move);masses.set(to.listedPrice,masses.get(to.listedPrice)+move)
+   }
+  }
+ }
  const filtered=rows.filter(d=>d.slots>0)
  const wins=filtered.filter(d=>d.price>price).reduce((total,d)=>total+d.slots,0)
  const ties=filtered.filter(d=>d.even).reduce((total,d)=>total+d.slots,0)
@@ -4648,7 +4691,7 @@ function balanceDrops(raw,stock,price,pair,profile){
  const maxPayout=Math.max(...filtered.map(d=>d.price))
  const bigSlots=filtered.filter(d=>isBig(d.price,price)).reduce((n,d)=>n+d.slots,0)
  if(sum>maxTotal||!wins||wins>profile.win||ties!==profile.even||!bigSlots||maxPayout>ceiling)return unavailable
- return {drops:filtered.map(({price:_,...d})=>({...d,pct:d.slots/100})),winPct:wins/100,evenPct:ties/100,bigPct:bigSlots/100,emptyPct:profile.empty/100,rtp,maxPayout,available:true}
+ return {drops:filtered.map(({price:_,listedPrice:__,...d})=>({...d,pct:d.slots/100})),winPct:wins/100,evenPct:ties/100,bigPct:bigSlots/100,emptyPct:profile.empty/100,rtp,maxPayout,available:true}
 }
 export function catalogue({items,rate,rateTime,offline,usd=82.7937,usdDate='2026-12-12'},data=catalogueData){
  // Preserve indices 0..58 and append new families only after every existing model.
@@ -4718,7 +4761,7 @@ export function catalogue({items,rate,rateTime,offline,usd=82.7937,usdDate='2026
  })
  let hash=2166136261
  for(const g of gifts)hash=Math.imul(hash^g.price,16777619)
- return {cases,gifts,themes:activeThemes,rate,rateTime,starRate,usdDate,offline,revision:'v11.'+gifts.length+'.'+(hash>>>0).toString(36)}
+ return {cases,gifts,themes:activeThemes,rate,rateTime,starRate,usdDate,offline,revision:'v12.'+gifts.length+'.'+(hash>>>0).toString(36)}
 }
 const blankStats=()=>({total:0,win:0,even:0,loss:0,empty:0,net:0})
 export const initial=()=>({balance:DEMO_START,bag:[],openStats:blankStats(),version:randomUUID()})
@@ -4909,10 +4952,10 @@ function resultBox(r,id){
  const b=m.cases[id], count=r.rolls.length
  const remaining=r.results.filter(row=>item(row.uid))
  const total=remaining.reduce((sum,row)=>sum+gift(row.won).price,0)
- const prizes=r.results.map(({won,uid})=>{
+ const prizes=r.results.map(({won,uid,refund,bonus})=>{
   const g=gift(won),sold=!item(uid)
   const sell=sold?'<span class="sold">Продано</span>':btn('sellDrop:'+uid,'Продать','sellOne')
-  return '<div class="loot">'+photo(g)+'<div><b>'+label(g)+'</b><p>'+(g.doc?g.name:'За звёзды')+'</p><strong class="gold">'+priceText(g)+'</strong></div>'+sell+'</div>'
+  return '<div class="loot">'+photo(g)+'<div><b>'+label(g)+'</b><p>'+(g.doc?g.name:'За звёзды')+'</p><strong class="gold">'+priceText(g)+'</strong>'+(g.stars?'':g.quoteKind==='model'?'<p>Котировка модели: '+g.ton+' GRAM</p>':'<p>Оценка по коллекции</p>')+refundHint((refund||0)+(bonus||0))+'</div>'+sell+'</div>'
  }).join('')
  const net='<div class="spread section"><b>Итог с учётом затрат</b><h3>'+(r.net===0?'В ноль · ':r.net>0?'+':'')+rub(r.net)+'</h3></div><p>Итог включает стоимость подарков. Чтобы зачислить их цену на демобаланс, продай подарки.</p>'
  const emptyCount=r.rolls.length-r.rolls.filter(row=>row.won!=null).length
