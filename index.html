@@ -310,7 +310,30 @@ dialog{touch-action:pan-x pan-y}
 .upgradeNotice.is-loss{color:#ffb0ac;background:#361f24;border-radius:12px}
 .upgradeNotice .row{flex-wrap:wrap}
 .upgradeNotice button{max-width:max-content;min-height:36px;padding:6px 12px}
-.upgrade .pointer{will-change:left}
+.upgradeModes{margin-bottom:8px}
+.upgradeFormats{margin-bottom:17px}
+.upgrade .outcomeMeter{--chance:0%;margin-bottom:18px}
+.upgrade .outcomeMeter .oddsCaption{font-size:13px;color:var(--muted)}
+.upgrade .outcomeMeter h3{margin:0}
+.upgrade .outcomeMeter .hit{width:var(--chance)}
+.stripNeedle{position:absolute;inset:0;pointer-events:none;z-index:1}
+.outcomeMeter .endpoints{margin-bottom:0}
+.dialMeter{position:relative;width:min(184px,78%);aspect-ratio:1;margin:6px auto 0;border-radius:50%;background:conic-gradient(var(--gold) 0% var(--chance),#383942 var(--chance) 100%);box-shadow:0 12px 30px #0006;isolation:isolate}
+.dialMeter::before{content:'';position:absolute;inset:11px;border-radius:inherit;background:#1a1b20;border:1px solid #ffffff0f}
+.dialMeter::after{content:'';position:absolute;top:0;left:calc(50% - 1px);width:2px;height:11px;background:#1a1b20}
+.dialNeedle{position:absolute;inset:0;pointer-events:none;z-index:1}
+.dialNeedle::before{content:'';position:absolute;inset:-5px auto auto calc(50% - 7px);width:14px;height:19px;background:white;clip-path:polygon(0 0,100% 0,50% 100%);filter:drop-shadow(0 0 3px #fff)}
+.dialLegend{position:absolute;inset:17%;display:grid;place-content:center;justify-items:center;gap:4px;text-align:center;line-height:1.15}
+.dialLegend b{font-size:31px;color:var(--gold);font-variant-numeric:tabular-nums}
+.outcomeMeter.is-spinning :is(.dialNeedle,.stripNeedle){will-change:transform}
+.upgradePresets{display:grid;gap:7px;margin:12px 0}
+.upgradePresets small{color:var(--muted)}
+.upgradePresets .secondary{min-height:40px;padding:8px 0;flex:1}
+.upgradePresets .secondary[aria-pressed=true]{color:var(--gold);border-color:#ffda3566;background:#ffda3510}
+.percentEntry{display:grid;grid-template-columns:1fr minmax(78px,108px);align-items:center;gap:8px}
+.percentEntry label{display:flex;align-items:center;gap:7px;min-width:0;font-size:13px}
+.percentEntry input{width:100%;min-width:0;padding:8px;color:inherit;background:#22232a;border:1px solid #ffffff20;border-radius:9px;font:inherit}
+#chancePresetHint{font-size:12px;min-height:16px;margin:0;color:var(--muted)}
 .upgrade .hit{transition:width .18s ease-out}
 .slot,.secondary,.primary,.box,.gift{transition:background-color .2s,border-color .2s,box-shadow .2s,transform .15s}
 @media(hover:hover){.box:hover,.gift:hover{transform:translateY(-2px)}}
@@ -4175,8 +4198,10 @@ async function refreshModelQuotes(){
 }
 const capGift=price=>Math.min(GIFT_PRICE_CAP,Math.max(1,Math.round(price)||1))
 const motionReduced=()=>Boolean(matchMedia('(prefers-reduced-motion: reduce)').matches)
-const timing={normal:{reel:4650,reelGap:160,reelPause:520,arrow:2450},fast:{reel:620,reelGap:45,reelPause:120,arrow:420}}
-let extra=0,rotation=0,upgradeMode='normal',upgradeResult=null,feedOffset=0
+const timing={normal:{reel:4650,reelGap:160,reelPause:520},fast:{reel:620,reelGap:45,reelPause:120}}
+let extra=0,rotation=0,upgradeMode='normal',upgradeFormat='strip',upgradeResult=null,requestedChance=null,feedOffset=0
+const upgradeFormatKey='trymore-upgrade-format'
+try{if(localStorage.getItem(upgradeFormatKey)==='circle')upgradeFormat='circle'}catch{}
 const upgradeBasis=(a,b,amount=0)=>Math.min(MAX_CHANCE,Math.max(1,Math.floor(10000*(a.price+amount)/b.price)))
 const upgradeOdds=(a,b,amount=0)=>upgradeBasis(a,b,amount)/100
 const extraLimit=(a,b,balance)=>Math.min(balance,Math.max(0,Math.ceil(b.price*MAX_CHANCE/10000)-a.price))
@@ -4259,7 +4284,7 @@ function render(){
  $('select').onchange=e=>{sort=+e.target.value;$('#order').textContent=orders[sort];grid()}
  grid()
  }else if(!state.bag.length){
- if(tab==='up'&&upgradeResult)main.insertAdjacentHTML('beforeend','<div class="panel upgrade">'+upgradeNotice()+'</div>')
+ if(tab==='up'&&upgradeResult)main.insertAdjacentHTML('beforeend','<div class="panel upgrade">'+upgradeFormats()+upgradeMeter()+upgradeNotice()+'</div>')
  main.insertAdjacentHTML('beforeend','<div class="empty">'+icon('bag')+'<h3>Пока нет подарков</h3><p>Открой кейс, чтобы получить подарок для апгрейда.</p>'+btn('cases','Выбрать кейс','primary narrow')+'</div>')
  }else if(tab==='bag'){
  main.insertAdjacentHTML('beforeend','<div class="spread bagSummary"><div><p>Стоимость инвентаря</p><h2>'+rub(bagValue())+'</h2></div>'+btn('confirmBag','Продать всё','primary')+'</div><div class="grid collection">'+state.bag.map(b=>card(gift(b.gift),'item:'+b.uid)).join('')+'</div>')
@@ -4299,11 +4324,38 @@ function inspect(uid){
  modal('<div class="center">'+photo(g,'win')+'<h2>'+label(g)+'</h2><p>'+(g.doc?g.name:'')+'</p><h3 class="gold">'+rub(g.price)+'</h3><p>'+caption+' · '+date(g.date)+'</p></div>',btn('sell:'+uid,'Обменять на ₽','secondary')+btn('use:'+uid,'Апгрейд '+icon('up')))
 }
 function chooseSource(uid){
- source=uid;extra=0;target=undefined;upgradeResult=null;go('up')
+ source=uid;extra=0;target=undefined;upgradeResult=null;requestedChance=null;go('up')
 }
 function upgradeNotice(){
  const r=upgradeResult,g=r&&gift(r.won)
  return '<div id="upgradeNotice" class="upgradeNotice'+(r?(g?' is-win':' is-loss'):'')+'" role="status" aria-live="polite">'+(r?(g?'Получено: '+label(g)+' · '+rub(g.price):'Апгрейд не удался. Подарок сгорел.'):'Выбери подарок и цель для апгрейда.')+'</div>'
+}
+function upgradeFormats(){
+ return '<div class="upgradeModes upgradeFormats" role="group" aria-label="Дизайн апгрейда">'+[['strip','Полоска'],['circle','Круг']].map(([value,label])=>'<button class="secondary'+(upgradeFormat===value?' selected':'')+'" data-do="upgradeFormat:'+value+'" aria-pressed="'+(upgradeFormat===value)+'">'+label+'</button>').join('')+'</div>'
+}
+function upgradeMeter(){
+ const chance=(upgradeResult?.chance??0)/100
+ const pos=upgradeResult?(upgradeResult.roll+.5)/100:0
+ const caption=upgradeResult?'Шанс прошлой попытки':'Шанс успеха'
+ const dial=upgradeFormat==='circle'
+ const style=' style="transform:'+(dial?'rotate('+(pos*3.6)+'deg)':'translateX('+pos+'%)')+'"'
+ const legend='<span class="oddsCaption">'+caption+'</span><b id="oddsValue">'+pct(chance)+'</b>'
+ return '<div class="outcomeMeter" style="--chance:'+chance+'%" data-format="'+upgradeFormat+'">'+(dial?
+  '<div class="dialMeter"><div class="dialLegend">'+legend+'</div><div class="dialNeedle"'+style+' aria-hidden="true"></div></div>':
+  '<div class="spread">'+legend+'</div><div class="scale"><div class="hit"></div><div class="stripNeedle"'+style+' aria-hidden="true"><div class="pointer"></div></div></div><div class="spread endpoints"><span>0%</span><span>100%</span></div>')+'</div>'
+}
+function pickUpgradeChance(value){
+ if(busy||!item(source)||!Number.isFinite(value)||value<.01||value>MAX_CHANCE/100)return
+ const a=gift(item(source).gift), desired=Math.round(value*100), nominal=a.price*10000/desired
+ let best=null,delta=Infinity,priceDelta=Infinity
+ for(const g of m.gifts){
+  if(!(g.doc||g.stars)||g.price<=a.price)continue
+  const diff=Math.abs(upgradeBasis(a,g)-desired), dist=Math.abs(g.price-nominal)
+  if(diff<delta||(diff===delta&&dist<priceDelta)){best=g;delta=diff;priceDelta=dist}
+ }
+ if(!best)return toast('Нет подарков дороже')
+ target=best.id;extra=0;requestedChance=desired;upgradeResult=null
+ render()
 }
 function upgrade(){
  if(!item(source)){
@@ -4311,7 +4363,7 @@ function upgrade(){
   extra=0
  }
  const a=gift(item(source).gift)
- if(!gift(target)||gift(target).price<=a.price)target=undefined
+ if(!gift(target)||gift(target).price<=a.price){target=undefined;requestedChance=null}
  const b=gift(target)
  const canUpgrade=hasHigher(a)
  const max=b?extraLimit(a,b,state.balance):0
@@ -4319,8 +4371,9 @@ function upgrade(){
  const slot=(g,act,title,disabled=false)=>btn(act,'<span class="muted">'+title+'</span>'+(g?photo(g)+'<b>'+label(g)+'</b><strong class="gold">'+rub(g.price)+'</strong>':icon('plus')+'<b>Выбрать</b>'),'slot',disabled)
  main.insertAdjacentHTML('beforeend','<div class="panel upgrade">'+
  '<div class="upgradeModes" role="group" aria-label="Режим апгрейда">'+[['normal','Обычный'],['fast','Быстрый']].map(([mode,title])=>'<button class="secondary'+(upgradeMode===mode?' selected':'')+'" data-do="upgradeMode:'+mode+'" aria-pressed="'+(upgradeMode===mode)+'">'+title+'</button>').join('')+'</div>'+
- '<div class="spread"><h3>'+(upgradeResult?'Шанс прошлой попытки':'Шанс успеха')+'</h3><b id="oddsValue"></b></div><div class="scale"><div class="hit"></div><div class="pointer"'+(upgradeResult?' style="left:'+((upgradeResult.roll+.5)/100)+'%"':'')+'></div></div><div class="spread endpoints"><span>0%</span><span>100%</span></div>'+
+ upgradeFormats()+upgradeMeter()+
  '<div class="row">'+slot(a,'sources','Твой подарок')+icon('right')+slot(b,'targets',b?'Цель · ×'+(b.price/a.price).toFixed(2):'Цель',!canUpgrade)+'</div><div class="row section">'+[1.5,2,3,5,10].map(n=>btn('mult:'+n,'×'+n,'secondary',!canUpgrade)).join('')+'</div>'+
+ (canUpgrade?'<div class="upgradePresets"><small>Подобрать цель по шансу · без доплаты</small><div class="row">'+[10,20,30,40,47].map(n=>'<button class="secondary" data-do="presetChance:'+n+'" aria-pressed="'+(requestedChance===100*n)+'">'+n+'%</button>').join('')+'</div><form class="percentEntry" id="chanceForm"><label for="presetValue">Свой&nbsp;% <input id="presetValue" type="number" inputmode="decimal" min="0.01" max="'+MAX_CHANCE/100+'" step="0.01" placeholder="до '+MAX_CHANCE/100+'" value="'+(requestedChance==null?'':requestedChance/100)+'" required></label><button class="secondary">Подобрать</button></form><small id="chancePresetHint" aria-live="polite"></small></div>':'')+
  (canUpgrade?'':'<p class="section" id="maxGiftHint">Это подарок максимальной стоимости. Выбери другой подарок для апгрейда или продай этот из инвентаря.</p>')+
  '<div class="boost" '+(!b?'hidden':'')+'><div class="spread"><label for="extra">Доплата из демобаланса</label><div class="cash"><input id="extra" inputmode="numeric" value="'+extra+'"> ₽</div></div><input id="boost" aria-label="Сумма доплаты" type="range" min="0" max="'+max+'" value="'+extra+'"><div class="spread muted"><span id="boostHint"></span><button data-do="maxExtra" class="gold">Макс.</button></div></div>'+
  btn('try',icon('up')+' Улучшить','primary block',!b)+upgradeNotice()+'</div>')
@@ -4328,9 +4381,11 @@ function upgrade(){
   extra=Math.min(max,Math.max(0,Math.floor(Number(value)||0)))
   $('#extra').value=extra
   $('#boost').value=extra
-  const chance=b?upgradeOdds(a,b,extra):(upgradeResult?.chance??0)/100
+  const chance=upgradeResult?upgradeResult.chance/100:b?upgradeOdds(a,b,extra):0
   $('#oddsValue').textContent=pct(chance)
-  $('.hit').style.width=chance+'%'
+  $('.outcomeMeter').style.setProperty('--chance',chance+'%')
+  const hint=$('#chancePresetHint')
+  if(hint)hint.textContent=extra?'Шанс пересчитан с доплатой.':requestedChance!=null&&requestedChance!==Math.round(chance*100)?'Ближайшая цель даёт '+pct(chance)+'.':''
   $('#boostHint').textContent=!b?'Сначала выбери цель':!max?(state.balance?'Шанс уже максимальный':'Баланс пуст'):'До '+rub(max)+' · потолок 47%'
   $('[data-do="try"]').textContent=extra?'Улучшить · доплата '+rub(extra):'Улучшить'
   if(!upgradeResult&&b)$('#upgradeNotice').textContent='При неудаче подарок сгорает. Доплата, если указана, списывается при попытке.'
@@ -4341,6 +4396,8 @@ function upgrade(){
  $('#extra').onfocus=e=>e.target.select()
  $('#boost').oninput=e=>updateExtra(e.target.value)
  $('[data-do="maxExtra"]').onclick=()=>updateExtra(max)
+ const form=$('#chanceForm')
+ if(form)form.onsubmit=e=>{e.preventDefault();pickUpgradeChance($('#presetValue').valueAsNumber)}
  updateExtra(extra)
 }
 function targets(){
@@ -4925,17 +4982,40 @@ async function refreshMarket(){
  finally{refreshing=false}
 }
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
-async function animateArrow(roll,mode){
- const arrow=$('.pointer')
- if(!arrow)return
- const end=(roll+.5)/100+'%'
- if(!motionReduced()&&arrow.animate){
-  const frames=(mode==='fast'?['0%',end]:['0%','99%','8%','95%',end]).map(left=>({left}))
-  const animation=arrow.animate(frames,{duration:timing[mode].arrow,easing:'cubic-bezier(.27,.63,.45,1)',fill:'forwards'})
-  await animation.finished.catch(()=>{})
-  arrow.style.left=end
-  animation.cancel()
- }else arrow.style.left=end
+async function animateUpgrade(roll,mode){
+ const meter=$('.outcomeMeter')
+ const dial=meter?.dataset.format==='circle'
+ const needle=meter?.querySelector(dial?'.dialNeedle':'.stripNeedle')
+ if(!needle)return
+ const end=(roll+.5)/100
+ const paint=value=>{needle.style.transform=dial?'rotate('+value*3.6+'deg)':'translateX('+value+'%)'}
+ if(motionReduced()||document.hidden){paint(end);return}
+ const fast=mode==='fast'
+ const duration=fast?480:2650
+ // Same easing for wins and losses. The last coordinate is always the real roll.
+ const finesse=fast?2:3.35
+ const distance=(dial?(fast?100:400):(fast?200:400))+end
+ await new Promise(resolve=>{
+  let frame=0,timer=0
+  const start=performance.now()
+  const finish=()=>{
+   cancelAnimationFrame(frame);clearTimeout(timer)
+   document.removeEventListener('visibilitychange',onVisibility)
+   paint(end);meter.classList.remove('is-spinning');resolve()
+  }
+  const onVisibility=()=>{if(document.hidden)finish()}
+  const step=now=>{
+   if(!needle.isConnected||now>=start+duration)return finish()
+   const t=Math.max(0,(now-start)/duration)
+   const d=distance*(.12*t+.88*(1-(1-t)**finesse))
+   paint(dial?d:100-Math.abs(100-(d%200)))
+   frame=requestAnimationFrame(step)
+  }
+  meter.classList.add('is-spinning');paint(0)
+  document.addEventListener('visibilitychange',onVisibility)
+  timer=setTimeout(finish,duration+120)
+  frame=requestAnimationFrame(step)
+ })
 }
 async function rollCase(b,r,mode){
  const reduced=motionReduced(),pace=timing[mode]
@@ -5019,7 +5099,7 @@ async function transact(action,data){
  if(action==='open'){
  await rollCase(m.cases[data.id],r,data.mode)
  }else if(action==='upgrade'){
- await animateArrow(r.roll,data.mode);extra=0
+ await animateUpgrade(r.roll,data.mode);extra=0;requestedChance=null
  upgradeResult={won:r.won,roll:r.roll,chance:r.chance}
  source=undefined
  target=undefined
@@ -5055,7 +5135,9 @@ function act(value){
  case 'exchange':return transact('sell',{uid:v})
  case 'sources':return selectGift(true)
  case 'targets':return selectGift(false)
- case 'choose':target=id;extra=0;upgradeResult=null;close();return render()
+ case 'choose':target=id;extra=0;upgradeResult=null;requestedChance=null;close();return render()
+ case 'upgradeFormat':if(v==='strip'||v==='circle'){upgradeFormat=v;try{localStorage.setItem(upgradeFormatKey,v)}catch{};return render()}return
+ case 'presetChance':return pickUpgradeChance(id)
  case 'upgradeMode':if(Object.hasOwn(timing,v)){upgradeMode=v;return render()}return
  case 'confirmBag':return modal('<h2>Продать весь инвентарь?</h2><p class="section">Будут проданы все подарки, включая полученные раньше. Количество — '+state.bag.length+'.</p>',btn('close','Отмена','secondary')+btn('sellAll','Продать за '+rub(bagValue())))
  case 'sellAll':return transact('sellAll',{})
@@ -5064,7 +5146,7 @@ function act(value){
  rotation++
  const closest=targets().sort((a,b)=>Math.abs(a.price-goal)-Math.abs(b.price-goal))[0]
  if(!closest)return toast('Нет подарков дороже')
- target=closest.id;extra=0;upgradeResult=null;render();return}
+ target=closest.id;extra=0;upgradeResult=null;requestedChance=null;render();return}
  case 'try':if(target!=null)return transact('upgrade',{id:target,uid:source,extra,mode:upgradeMode});return
  case 'info':return info()
  case 'confirm':return modal('<h2>Начать заново?</h2><p class="section">Все подарки исчезнут. Баланс вернётся к '+rub(DEMO_START)+'.</p>',btn('close','Отмена','secondary')+btn('reset','Сбросить'))
