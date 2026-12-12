@@ -290,6 +290,37 @@ dialog{touch-action:pan-x pan-y}
 .cash input:focus-visible{outline:none}
 @media(min-width:831px){.shelf .box b{min-height:0;white-space:nowrap;letter-spacing:-.6px;font-size:clamp(12px,1.22vw,16px);margin-bottom:9px}}
 @media(max-width:590px){.box b{min-height:0;margin-bottom:8px}.upgrade{padding:13px}.upgrade .section{margin-top:13px}.upgrade .slot{padding:10px 0}.boost{margin-top:12px;padding:10px}.upgrade .primary{margin-top:12px}.upgrade .slot img{max-width:84px}}
+.caseActions,.upgradeModes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.caseActions button,.upgradeModes button{min-width:0;padding:10px 6px;min-height:44px}
+.caseActions .quick{display:flex;align-items:center;justify-content:center;gap:6px;color:var(--gold)}
+.caseActions svg,.upgradeNotice svg{width:17px;height:17px}
+.upgradeModes{margin:0 0 17px}
+.upgradeModes .selected{color:var(--gold);border-color:#ffda3566;background:#ffda3510}
+.upgrade .boost{padding:0;background:none;border-radius:0;margin:13px 0 0}
+.upgrade .boost input[type=range]{margin:8px 0}
+.upgradeNotice{min-height:42px;padding:10px 12px;display:grid;gap:7px;line-height:1.35;color:var(--muted)}
+.upgradeNotice.is-win{color:#74dfad;background:#16322b;border-radius:12px}
+.upgradeNotice.is-loss{color:#ffb0ac;background:#361f24;border-radius:12px}
+.upgradeNotice .row{flex-wrap:wrap}
+.upgradeNotice button{max-width:max-content;min-height:36px;padding:6px 12px}
+.upgrade .pointer{will-change:left}
+.upgrade .hit{transition:width .18s ease-out}
+.slot,.secondary,.primary,.box,.gift{transition:background-color .2s,border-color .2s,box-shadow .2s,transform .15s}
+@media(hover:hover){.box:hover,.gift:hover{transform:translateY(-2px)}}
+.slot:active,.primary:active,.secondary:active,.box:active,.gift:active{transform:scale(.98)}
+.demoFeed{border:1px solid var(--line);border-radius:16px;padding:11px 12px;margin:0 0 14px;background:#ffffff06}
+.demoFeed h2{font-size:14px;margin:0}
+b .giftPrice,strong .giftPrice{display:inline;white-space:nowrap;font:inherit;color:inherit}
+.demoFeed .demoNote{color:var(--muted);font-size:11px}
+.demoTape{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:7px;margin-top:8px}
+.demoDrop{display:flex;align-items:center;min-width:0;gap:5px;padding:5px;border-radius:10px;background:#171820}
+.demoDrop img{width:37px;height:37px;object-fit:contain;flex:0 0 auto}
+.demoDrop span{min-width:0;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.demoDrop b{color:var(--gold);font-size:11px;display:block}
+.demoTape.new{animation:demoReveal .28s ease-out}
+@keyframes demoReveal{from{opacity:.55;transform:translateY(3px)}to{opacity:1;transform:none}}
+@media(max-width:590px){.demoTape{grid-auto-columns:minmax(121px,36%);overflow-x:auto;scrollbar-width:thin;padding-bottom:3px}.scale{margin-top:24px}}
+@media(prefers-reduced-motion:reduce){.demoTape.new{animation:none}.upgrade .hit,.slot,.secondary,.primary,.box,.gift{transition:none}.box:hover,.gift:hover,.slot:active,.primary:active,.secondary:active,.box:active,.gift:active{transform:none}}
 </style>
 <script>// WebView
 (function () {
@@ -4053,13 +4084,78 @@ const gift=id=>m.gifts[id], item=uid=>state.bag.find(b=>b.uid===uid)
 let quantity=1,theme=0
 const esc=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const label=g=>esc(g.model||g.name)
+const quoteLabel=g=>g.stars?'Цена обычного подарка в Stars':g.quoteKind==='model'?'Мин. цена модели на Fragment':g.quoteKind==='auction'?'Оценка по аукциону коллекции':'Оценка по мин. цене коллекции'
+const priceText=g=>'<span class="giftPrice" title="'+quoteLabel(g)+(g.capped?' · в демо действует потолок':'')+'">'+(g.doc&&g.quoteKind!=='model'?'≈ ':'')+rub(g.price)+'</span>'
 function photo(g,cls=''){
- const path=g.doc?'models/'+g.doc+'.webp':'gifts/'+g.slug.replace(/^star/,'telegram')+(g.stars?'.png':'.jpg')
+ const path=g.doc?(g.remote?'https://api.changes.tg/document/'+g.doc+'.png?size=128':'models/'+g.doc+'.webp'):'gifts/'+g.slug.replace(/^star/,'telegram')+(g.stars?'.png':'.jpg')
  const src=typeof packed==='undefined'?path:packed[path]||path
- return '<img '+(cls==='lazy'||cls.startsWith('part')?'loading="lazy" ':'')+'alt="'+label(g)+'" class="'+cls+(g.stars?' starpic':g.doc?' sticker':'')+'" src="'+src+'">'
+ return '<img '+(g.remote?'referrerpolicy="no-referrer" ':'')+(cls==='lazy'||cls.startsWith('part')?'loading="lazy" ':'')+'alt="'+label(g)+'" class="'+cls+(g.stars?' starpic':g.doc?' sticker':'')+'" src="'+src+'">'
 }
-let extra=0,rotation=0
-const upgradeOdds=(a,b,amount=0)=>Math.min(4700,Math.max(1,Math.floor(10000*(a.price+amount)/b.price)))/100
+const CASE_PRICE_CAP=300_000, GIFT_PRICE_CAP=5_000_000, MAX_CHANCE=4700
+const quoteURL='https://tggifts.com/data/models-daily.json'
+const quoteCacheKey='trymore-model-quotes-v1', modelInterval=6*60*60*1000
+const normalKey=s=>s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
+const dayMS=86400000
+let catalogueData={quotes:{},extra:[]}
+let pendingModelQuotes=null
+function quoteBook(payload){
+ const generated=payload?.generated
+ if(!Number.isFinite(Date.parse(generated))||!payload.collections)throw Error('Неверные данные цен моделей')
+ const quotes={}
+ for(const [slug,collection] of Object.entries(payload.collections)){
+  if(!/^[a-z0-9]+$/.test(slug))continue
+  const byModel=Object.create(null)
+  for(const [model,entry] of Object.entries(collection.models||{})){
+   if(!Array.isArray(entry.days))continue
+   for(let i=entry.days.length-1;i>=0;i--){
+    const row=entry.days[i]
+    if(!Array.isArray(row)||!/^\d{4}-\d{2}-\d{2}$/.test(row[0]))continue
+    if(Date.parse(generated.slice(0,10))-Date.parse(row[0])>7*dayMS)break
+    if(typeof row[1]!=='number'||!(row[1]>0&&Number.isFinite(row[1]))||row[2]<1||row[3]===true||row[3]?.thin)continue
+    byModel[normalKey(model)]=[row[1],row[0]];break
+   }
+  }
+  if(Object.keys(byModel).length)quotes[slug]=byModel
+ }
+ if(!Object.keys(quotes).length)throw Error('Ни одной цены модели')
+ return {generated,quotes}
+}
+async function loadCatalogueData(){
+ try{
+  catalogueData=await fetchJSON(new URL('./catalogue-data.json',import.meta.url))
+  try{localStorage.setItem('trymore-catalogue-v1',JSON.stringify(catalogueData))}catch{}
+ }catch{
+  try{catalogueData=JSON.parse(localStorage.getItem('trymore-catalogue-v1'))}catch{}
+ }
+ if(!Array.isArray(catalogueData?.extra)||!catalogueData.quotes)throw Error('Не удалось загрузить каталог подарков. Попробуй обновить страницу.')
+ try{
+  const c=JSON.parse(localStorage.getItem(quoteCacheKey))
+  if(c?.quotes&&Date.parse(c.generated)>Date.parse(catalogueData.generated||0))catalogueData={...catalogueData,...c}
+ }catch{}
+}
+async function refreshModelQuotes(){
+ const attemptKey=quoteCacheKey+'-attempt'
+ let last=0
+ try{last=+(localStorage.getItem(attemptKey)||0)}catch{}
+ if(Date.now()-Math.max(last,Date.parse(catalogueData.generated)||0)<modelInterval)return
+ try{localStorage.setItem(attemptKey,String(Date.now()))}catch{}
+ try{
+  const next=quoteBook(await fetchJSON(quoteURL))
+  if(Date.parse(next.generated)>Date.parse(catalogueData.generated||0)){
+   pendingModelQuotes=next
+   try{localStorage.setItem(quoteCacheKey,JSON.stringify(next))}catch{}
+  }
+ }catch{}
+}
+const capGift=price=>Math.min(GIFT_PRICE_CAP,Math.max(1,Math.round(price)||1))
+const motionReduced=()=>Boolean(matchMedia('(prefers-reduced-motion: reduce)').matches)
+const timing={normal:{reel:4650,reelGap:160,reelPause:520,arrow:2450},fast:{reel:620,reelGap:45,reelPause:120,arrow:420}}
+let extra=0,rotation=0,upgradeMode='normal',upgradeResult=null,feedOffset=0
+const upgradeBasis=(a,b,amount=0)=>Math.min(MAX_CHANCE,Math.max(1,Math.floor(10000*(a.price+amount)/b.price)))
+const upgradeOdds=(a,b,amount=0)=>upgradeBasis(a,b,amount)/100
+const extraLimit=(a,b,balance)=>Math.min(balance,Math.max(0,Math.ceil(b.price*MAX_CHANCE/10000)-a.price))
+const hasHigher=a=>m.gifts.some(g=>(g.doc||g.stars)&&g.price>a.price)
+const dropPrice=(d,pair)=>gift(d.gift).price+(pair?gift(d.second).price:0)
 const bagValue=()=>state.bag.reduce((sum,row)=>sum+gift(row.gift).price,0)
 function art(id){
  const b=m.cases[id]
@@ -4087,12 +4183,12 @@ function toast(text){
 function close(){if(dialog.contains($('#toast')))document.body.append($('#toast'));dialog.close();back()}
 function card(g,act,tag='',selected=false){
  const t=act?'button':'div'
- return '<'+t+' class="gift '+(selected?'selected':'')+'" '+(act?'data-do="'+act+'"':'')+'>'+photo(g,'lazy')+(tag?'<em>'+tag+'</em>':'')+'<span>'+label(g)+'</span>'+(g.doc?'<small>'+esc(g.name)+'</small>':'')+'<b>'+rub(g.price)+(g.stars?' <small>'+g.stars+' ★</small>':'')+'</b></'+t+'>'
+ return '<'+t+' class="gift '+(selected?'selected':'')+'" '+(act?'data-do="'+act+'"':'')+'>'+photo(g,'lazy')+(tag?'<em>'+tag+'</em>':'')+'<span>'+label(g)+'</span>'+(g.doc?'<small>'+esc(g.name)+'</small>':'')+'<b>'+priceText(g)+(g.stars?' <small>'+g.stars+' ★</small>':'')+'</b></'+t+'>'
 }
 function nav(){
  $('nav').innerHTML=Object.entries(tabs).map(([k,v])=>btn(k,icon(k)+v+(k==='bag'&&state.bag.length?'<span class="count">'+state.bag.length+'</span>':''),tab===k?'active':'')).join('')
  $('#wallet').innerHTML=btn('info','<span class="demo">ДЕМО</span>'+rub(state.balance),'pill')+'<button class="icon" data-do="info" aria-label="О приложении">'+icon('info')+'</button>'
- $('footer').innerHTML='Виртуальные подарки · Прогресс на этом устройстве<br>Модели: <a href="https://t.me/GiftChangesAPI" target="_blank" rel="noopener">Gift Changes</a> · Цены: <a href="https://atlannn.github.io/telegram-gifts-floor-price/" target="_blank" rel="noopener">Telegram gifts floor prices, Baltic Assets</a> · '+date(m.gifts.map(g=>g.date).sort()[0])+' · '+btn('info',m.offline?'Сохранённые данные':'Как считаем','')
+ $('footer').innerHTML='Виртуальные подарки · Прогресс на этом устройстве<br>Модели: <a href="https://t.me/GiftChangesAPI" target="_blank" rel="noopener">Gift Changes</a> · Цены: <a href="https://atlannn.github.io/telegram-gifts-floor-price/" target="_blank" rel="noopener">Telegram gifts floor prices, Baltic Assets</a> · Цены моделей: <a href="https://tggifts.com/data" target="_blank" rel="noopener">Data: TG Gifts (tggifts.com)</a> · '+date(m.gifts.map(g=>g.date).sort()[0])+' · '+btn('info',m.offline?'Сохранённые данные':'Как считаем','')
  back()
 }
 const filters=['Все цены','≤ 500 ₽','1–2 тыс. ₽','2,5–10 тыс. ₽','15–75 тыс. ₽','от 100 тыс. ₽']
@@ -4108,17 +4204,35 @@ function grid(){
   return '<section class="shelf"><div class="shelfHead"><h2>'+name+'</h2><span>'+items.length+' из '+m.cases.filter(b=>b.theme===name).length+'</span></div><div class="casesGrid">'+boxes+'</div></section>'
  }).join('')||'<div class="empty"><h3>Таких кейсов нет</h3><p>Попробуй изменить запрос или цену</p>'+btn('clear','Сбросить фильтры','secondary narrow')+'</div>'
 }
+function drawFeed(animate=false){
+ const tape=$('#demoTape')
+ if(!tape)return
+ const demo=m.cases.filter(b=>b.available&&b.drops.length)
+ if(!demo.length){tape.closest('.demoFeed').hidden=true;return}
+ const items=Array.from({length:Math.min(5,demo.length)},(_,i)=>{
+  const box=demo[(feedOffset*7+i*13)%demo.length]
+  const drop=box.drops[(feedOffset+i*5+2)%box.drops.length]
+  const g=gift(drop.gift)
+  return '<div class="demoDrop">'+photo(g,'lazy')+'<span title="'+label(g)+'">'+label(g)+(box.pair?' · пара':'')+'<b>'+rub(dropPrice(drop,box.pair))+'</b></span></div>'
+ })
+ tape.classList.remove('new')
+ tape.innerHTML=items.join('')
+ if(animate){void tape.offsetWidth;tape.classList.add('new')}
+}
 function render(){
  nav()
  document.title='TryMore · '+tabs[tab]
  main.innerHTML='<div class="title"><h1>'+tabs[tab]+'</h1>'+(tab!=='up'?'<span class="count">'+state.bag.length+'</span>':'')+'</div>'
  if(tab==='cases'){
+ main.insertAdjacentHTML('beforeend','<section class="demoFeed" aria-label="Демонстрационная лента"><div class="spread"><h2>Примеры выпадений</h2><span class="demoNote">Демо · не выигрыши игроков</span></div><div class="demoTape" id="demoTape"></div></section>')
+ drawFeed()
  main.insertAdjacentHTML('beforeend','<div class="toolbar"><div class="filters">'+filters.map((v,i)=>btn('filter:'+i,v,'tab '+(i===filter?'active':''))).join('')+'</div><div class="row"><label class="control">'+icon('search')+'<input id="search" type="search" placeholder="Кейс или подарок" aria-label="Кейс или подарок"></label><label class="control">'+icon('sort')+'<span id="order">'+orders[sort]+'</span>'+icon('down')+'<select aria-label="Сортировка">'+orders.map((v,i)=>'<option value="'+i+'" '+(i===sort?'selected':'')+'>'+v+'</option>').join('')+'</select></label></div></div><div class="themeBar"><div class="filters themes">'+['Все коллекции',...m.themes].map((v,i)=>btn('theme:'+i,v,'tab '+(i===theme?'active':''))).join('')+'</div>'+btn('themeList',icon('down'),'icon')+'</div><div id="grid"></div>')
  $('#search').value=query
  $('#search').oninput=e=>{query=e.target.value;grid()}
  $('select').onchange=e=>{sort=+e.target.value;$('#order').textContent=orders[sort];grid()}
  grid()
  }else if(!state.bag.length){
+ if(tab==='up'&&upgradeResult)main.insertAdjacentHTML('beforeend','<div class="panel upgrade">'+upgradeNotice()+'</div>')
  main.insertAdjacentHTML('beforeend','<div class="empty">'+icon('bag')+'<h3>Пока нет подарков</h3><p>Открой кейс, чтобы получить подарок для апгрейда.</p>'+btn('cases','Выбрать кейс','primary narrow')+'</div>')
  }else if(tab==='bag'){
  main.insertAdjacentHTML('beforeend','<div class="spread bagSummary"><div><p>Стоимость инвентаря</p><h2>'+rub(bagValue())+'</h2></div>'+btn('confirmBag','Продать всё','primary')+'</div><div class="grid collection">'+state.bag.map(b=>card(gift(b.gift),'item:'+b.uid)).join('')+'</div>')
@@ -4131,12 +4245,13 @@ function go(k){
 function purchase(b){
  const cost=quantity*b.price
  const sizes=[1,2,3,5].map(n=>btn('qty:'+n,'×'+n,'amount '+(n===quantity?'chosen':''),b.price*n>state.balance)).join('')
- return '<div class="purchase" data-box="'+b.id+'"><div class="amounts">'+sizes+'</div>'+(!b.available?btn('close','Кейс недоступен','secondary'):cost>state.balance?btn('info','Не хватает '+rub(cost-state.balance),'secondary'):btn('open:'+b.id,'Открыть '+(quantity>1?quantity+' шт. ':'')+'за '+rub(cost)))+'</div>'
+ const openLabel='Открыть '+(quantity>1?'×'+quantity+' ':'')+'· '+rub(cost)
+ return '<div class="purchase" data-box="'+b.id+'"><div class="amounts">'+sizes+'</div>'+(!b.available?btn('close','Кейс недоступен','secondary'):cost>state.balance?btn('info','Не хватает '+rub(cost-state.balance),'secondary'):'<div class="caseActions">'+btn('open:'+b.id,openLabel)+btn('quickOpen:'+b.id,icon('bolt')+' Быстро','secondary quick')+'</div>')+'</div>'
 }
 function box(id){
  const b=m.cases[id]
- const pool=b.drops.filter(d=>d.gift!==null).sort((a,b)=>gift(b.gift).price-gift(a.gift).price)
- const pairCard=d=>'<div class="gift"><div class="duo">'+photo(gift(d.gift),'lazy')+photo(gift(d.second),'lazy')+'</div><em>'+pct(d.pct)+'</em><span>'+esc(gift(d.gift).name)+'</span><small>'+label(gift(d.gift))+' + '+label(gift(d.second))+'</small><b>'+rub(gift(d.gift).price*2)+'</b></div>'
+ const pool=b.drops.filter(d=>d.gift!==null).sort((x,y)=>dropPrice(y,b.pair)-dropPrice(x,b.pair))
+ const pairCard=d=>'<div class="gift"><div class="duo">'+photo(gift(d.gift),'lazy')+photo(gift(d.second),'lazy')+'</div><em>'+pct(d.pct)+'</em><span>'+esc(gift(d.gift).name)+'</span><small>'+label(gift(d.gift))+' + '+label(gift(d.second))+'</small><b>'+rub(dropPrice(d,true))+'</b></div>'
  const section=(title,rows)=>rows.length?'<h3 class="section">'+title+' · '+rows.length+'</h3><div class="gifts">'+rows.map(d=>b.pair?pairCard(d):card(gift(d.gift),null,pct(d.pct))).join('')+'</div>':''
  const winPct=b.winPct
  modal('<div class="caseTitle">'+art(id)+'<div><p>'+b.theme+'</p><h2>'+b.title+'</h2><p>'+pool.length+(b.pair?' пар · ':' подарков · ')+rub(b.price)+'</p></div></div>'+
@@ -4146,34 +4261,42 @@ function box(id){
 }
 function inspect(uid){
  const g=gift(item(uid).gift)
- const caption=g.stars?'Обычный подарок · '+g.stars+' ★':'Флор коллекции · '+g.ton+' TON'
+ const caption=g.stars?'Обычный подарок · '+g.stars+' ★':quoteLabel(g)+' · '+g.ton+' GRAM'+(g.capped?' · в демо максимум '+rub(GIFT_PRICE_CAP):'')
  modal('<div class="center">'+photo(g,'win')+'<h2>'+label(g)+'</h2><p>'+(g.doc?g.name:'')+'</p><h3 class="gold">'+rub(g.price)+'</h3><p>'+caption+' · '+date(g.date)+'</p></div>',btn('sell:'+uid,'Обменять на ₽','secondary')+btn('use:'+uid,'Апгрейд '+icon('up')))
 }
 function chooseSource(uid){
- source=uid;extra=0;target=undefined;go('up')
+ source=uid;extra=0;target=undefined;upgradeResult=null;go('up')
+}
+function upgradeNotice(){
+ const r=upgradeResult,g=r&&gift(r.won)
+ return '<div id="upgradeNotice" class="upgradeNotice'+(r?(g?' is-win':' is-loss'):'')+'" role="status" aria-live="polite">'+(r?(g?'Получено: '+label(g)+' · '+rub(g.price):'Апгрейд не удался. Подарок сгорел.'):'Выбери подарок и цель для апгрейда.')+'</div>'
 }
 function upgrade(){
  if(!item(source)){source=state.bag[0].uid;extra=0}
  const a=gift(item(source).gift)
  if(!gift(target)||gift(target).price<=a.price)target=undefined
  const b=gift(target)
- const max=b?Math.min(state.balance,Math.max(0,Math.ceil(b.price*47/100)-a.price)):0
+ const canUpgrade=hasHigher(a)
+ const max=b?extraLimit(a,b,state.balance):0
  extra=Math.min(max,extra)
- const slot=(g,act,title)=>btn(act,'<span class="muted">'+title+'</span>'+(g?photo(g)+'<b>'+label(g)+'</b><strong class="gold">'+rub(g.price)+'</strong>':icon('plus')+'<b>Выбрать</b>'),'slot')
+ const slot=(g,act,title,disabled=false)=>btn(act,'<span class="muted">'+title+'</span>'+(g?photo(g)+'<b>'+label(g)+'</b><strong class="gold">'+rub(g.price)+'</strong>':icon('plus')+'<b>Выбрать</b>'),'slot',disabled)
  main.insertAdjacentHTML('beforeend','<div class="panel upgrade">'+
- '<div class="spread"><h3>Шанс успеха</h3><b id="oddsValue"></b></div><div class="scale"><div class="hit"></div><div class="pointer"></div></div><div class="spread endpoints"><span>0%</span><span>100%</span></div>'+
- '<div class="row">'+slot(a,'sources','Твой подарок')+icon('right')+slot(b,'targets',b?'Цель · ×'+(b.price/a.price).toFixed(2):'Цель')+'</div><div class="row section">'+[1.5,2,3,5,10].map(n=>btn('mult:'+n,'×'+n,'secondary')).join('')+'</div>'+
- '<div class="boost"><div class="spread"><label for="extra">Добавить с баланса</label><div class="cash"><input id="extra" inputmode="numeric" value="'+extra+'"> ₽</div></div><input id="boost" aria-label="Сумма доплаты" type="range" min="0" max="'+max+'" value="'+extra+'"><div class="spread muted"><span id="boostHint"></span><button data-do="maxExtra" class="gold">Макс.</button></div></div>'+
- btn('try',icon('up')+' Улучшить','primary block',!b)+'<p class="center section">Доплата списывается при попытке. При неудаче подарок сгорает.</p></div>')
+ '<div class="upgradeModes" role="group" aria-label="Режим апгрейда">'+[['normal','Обычный'],['fast','Быстрый']].map(([mode,title])=>'<button class="secondary'+(upgradeMode===mode?' selected':'')+'" data-do="upgradeMode:'+mode+'" aria-pressed="'+(upgradeMode===mode)+'">'+title+'</button>').join('')+'</div>'+
+ '<div class="spread"><h3>'+(upgradeResult?'Шанс прошлой попытки':'Шанс успеха')+'</h3><b id="oddsValue"></b></div><div class="scale"><div class="hit"></div><div class="pointer"'+(upgradeResult?' style="left:'+((upgradeResult.roll+.5)/100)+'%"':'')+'></div></div><div class="spread endpoints"><span>0%</span><span>100%</span></div>'+
+ '<div class="row">'+slot(a,'sources','Твой подарок')+icon('right')+slot(b,'targets',b?'Цель · ×'+(b.price/a.price).toFixed(2):'Цель',!canUpgrade)+'</div><div class="row section">'+[1.5,2,3,5,10].map(n=>btn('mult:'+n,'×'+n,'secondary',!canUpgrade)).join('')+'</div>'+
+ (canUpgrade?'':'<p class="section" id="maxGiftHint">Это подарок максимальной стоимости. Выбери другой подарок для апгрейда или продай этот из инвентаря.</p>')+
+ '<div class="boost" '+(!b?'hidden':'')+'><div class="spread"><label for="extra">Доплата из демобаланса</label><div class="cash"><input id="extra" inputmode="numeric" value="'+extra+'"> ₽</div></div><input id="boost" aria-label="Сумма доплаты" type="range" min="0" max="'+max+'" value="'+extra+'"><div class="spread muted"><span id="boostHint"></span><button data-do="maxExtra" class="gold">Макс.</button></div></div>'+
+ btn('try',icon('up')+' Улучшить','primary block',!b)+upgradeNotice()+'</div>')
  const updateExtra=value=>{
   extra=Math.min(max,Math.max(0,Math.floor(Number(value)||0)))
   $('#extra').value=extra
   $('#boost').value=extra
-  const chance=b?upgradeOdds(a,b,extra):0
+  const chance=b?upgradeOdds(a,b,extra):(upgradeResult?.chance??0)/100
   $('#oddsValue').textContent=pct(chance)
   $('.hit').style.width=chance+'%'
   $('#boostHint').textContent=!b?'Сначала выбери цель':!max?(state.balance?'Шанс уже максимальный':'Баланс пуст'):'До '+rub(max)+' · потолок 47%'
   $('[data-do="try"]').textContent=extra?'Улучшить · доплата '+rub(extra):'Улучшить'
+  if(!upgradeResult&&b)$('#upgradeNotice').textContent='При неудаче подарок сгорает. Доплата, если указана, списывается при попытке.'
  }
  for(const el of [$('#boost'),$('#extra'),$('[data-do="maxExtra"]')])el.disabled=!max
  $('#extra').oninput=e=>{if(e.target.value!=='')updateExtra(e.target.value.replace(/[^0-9]/g,''))}
@@ -4236,6 +4359,7 @@ export async function fetchJSON(url){
 }
 export async function update(old={}){
  let {rate,rateTime,items={},usd,usdDate}=old
+ const dynamic=Object.keys(items).filter(key=>!slugs.includes(key))
  const [f,r,cbr]=await Promise.allSettled([fetchJSON(floorURL),fetchJSON(rateURL),fetchJSON('https://www.cbr-xml-daily.ru/daily_json.js')])
  if(cbr.status==='fulfilled' && cbr.value.Valute?.USD?.Value>0){
   usd=cbr.value.Valute.USD.Value
@@ -4246,9 +4370,10 @@ export async function update(old={}){
   if(rub>0&&Number.isFinite(rub)){rate=rub;rateTime=Date.now()}
  }
  if(f.status==='fulfilled'){
-  for(const key of slugs){
-   const ton=f.value.floors[key]?.floor_fixed_gram
-   if(Number.isFinite(ton)&&ton>0)items[key]={ton,date:f.value.date}
+  for(const key of [...slugs,...dynamic]){
+   const row=f.value.floors?.[key],fixed=row?.floor_fixed_gram
+   const ton=fixed??(dynamic.includes(key)?row?.floor_gram:undefined)
+   if(Number.isFinite(ton)&&ton>0)items[key]={ton,date:f.value.date,auction:fixed==null}
   }
  }
  if(!rate||slugs.some(k=>!items[k]))throw Error('Missing '+slugs.filter(k=>!items[k]))
@@ -4369,57 +4494,87 @@ const stars=[['Сердце',15],['Мишка',15],['Коробка',25],['Ро�
 function allocate(pool,slots,price,win){
  if(!pool.length)return []
  // Make every model meaningful, even when floor prices are far apart.
- const w=pool.map(g=>win?(pool[0].price/g.price)**0.4:(g.price/price)**0.35)
+ const byPrice=new Map()
+ for(const g of pool)byPrice.set(g.price,(byPrice.get(g.price)||0)+1)
+ const w=pool.map(g=>(win?(pool[0].price/g.price)**0.4:(g.price/price)**0.35)/Math.sqrt(byPrice.get(g.price)))
  const sum=w.reduce((a,b)=>a+b)
  const real=w.map(n=>1+n*(slots-pool.length)/sum)
  const counts=real.map(Math.floor)
  const order=real.map((v,i)=>({i,f:v-counts[i]})).sort((a,b)=>b.f-a.f)
  const left=slots-counts.reduce((a,b)=>a+b)
  for(let j=0;j<left;j++)counts[order[j].i]++
- return pool.map((g,i)=>({gift:g.id,slots:counts[i],pct:counts[i]/100}))
+ return pool.map((g,i)=>({gift:g.id,...(g.second!=null?{second:g.second}:{}),slots:counts[i],pct:counts[i]/100}))
 }
-export function catalogue({items,rate,rateTime,offline,usd=82.7937,usdDate='2026-12-12'}){
- // Preserve indices 0..58 for inventories created before the model catalogue.
- const bases=slugs.map((slug,id)=>({slug,id,name:names[id].replace(/([a-z])([A-Z])/g,'$1 $2'),...items[slug],price:Math.max(1,Math.round(items[slug].ton*rate))}))
+export function catalogue({items,rate,rateTime,offline,usd=82.7937,usdDate='2026-12-12'},data=catalogueData){
+ // Preserve indices 0..58 and append new families only after every existing model.
+ const baseDefs=[...slugs.map((slug,id)=>[slug,names[id].replace(/([a-z])([A-Z])/g,'$1 $2')]),...data.extra]
+ const bases=baseDefs.map(([slug,name,ton,date,auction],id)=>{
+  const quote=items[slug]||{ton,date,auction}
+  const listed=Math.round(quote.ton*rate)
+  return {slug,id,name,...quote,price:capGift(listed),capped:listed>GIFT_PRICE_CAP,quoteKind:quote.auction?'auction':'collection'}
+ })
  const gifts=bases.slice(0,48)
  const starRate=usd*.015
- stars.forEach(([name,stars],i)=>gifts.push({id:gifts.length,slug:'star'+i,name,stars,price:Math.round(stars*starRate),date:usdDate}))
- const families=models.map((rows,family)=>rows.map(([doc,model])=>{
+ stars.forEach(([name,stars],i)=>gifts.push({id:gifts.length,slug:'star'+i,name,stars,price:capGift(stars*starRate),date:usdDate}))
+ const addModel=(family,doc,model,remote=false)=>{
   const base=bases[family]
-  const g={...base,id:gifts.length,doc,model,collection:base.name,family}
+  const quote=data.quotes[base.slug]?.[normalKey(model)]
+  const g={...base,id:gifts.length,doc,model,collection:base.name,family,remote}
+  if(quote){
+   const listed=Math.round(quote[0]*rate)
+   Object.assign(g,{ton:quote[0],date:quote[1],price:capGift(listed),capped:listed>GIFT_PRICE_CAP,quoteKind:'model'})
+  }
   gifts.push(g)
   return g
- }))
+ }
+ const families=[...models,...data.extra.map(row=>row[5])].map((rows,family)=>rows.map(([doc,model])=>addModel(family,doc,model,family>=models.length)))
+ for(let f=0;f<models.length;f++){
+  for(const [doc,model] of data.supplement?.[bases[f].slug]||[])families[f].push(addModel(f,doc,model,true))
+ }
+ const activeThemes=data.extra.length?[...themes,'Новые коллекции']:themes
+ const extraBoxes=[]
+ for(let i=0;i<data.extra.length;i+=4){
+  const casesFamilies=data.extra.slice(i,i+4)
+  const typical=casesFamilies[Math.floor(casesFamilies.length/2)][2]*defaults.rate
+  const listed=Math.max(500,Math.ceil(typical/500)*500)
+  extraBoxes.push([themes.length,'Новые коллекции · '+String(extraBoxes.length+1).padStart(2,'0'),Math.min(250_000,listed),(i*37+185)%360,...casesFamilies.map((_,j)=>models.length+i+j)])
+ }
+ const activeBoxes=[...boxes,...extraBoxes]
  const usedLeads=new Set()
- const cases=boxes.map(([theme,title,price,hue,...ids],id)=>{
+ const cases=activeBoxes.map(([theme,title,listedPrice,hue,...ids],id)=>{
+  const price=Math.min(CASE_PRICE_CAP,listedPrice),pair=title==='Двойная корона'
   const groups=ids.map((f,j)=>{
-   const uses=boxes.map((b,k)=>b.slice(4).includes(f)?k:-1).filter(k=>k>=0)
+   const uses=activeBoxes.map((b,k)=>b.slice(4).includes(f)?k:-1).filter(k=>k>=0)
    const family=families[f].filter(g=>g.model!=='Pika Pika')
    const offset=Math.floor(uses.indexOf(id)*family.length/uses.length)
    const size=Math.min(family.length,Math.max(18,Math.ceil(family.length/uses.length)))
    const chosen=Array.from({length:size},(_,k)=>family[(offset+k)%family.length])
    const hero=j===0&&family.find(g=>g.model===leadModels[id])
    if(hero&&!chosen.includes(hero))chosen.push(hero)
+   if(price>=100_000)for(const g of family.filter(g=>g.price>=2_000_000).sort((a,b)=>b.price-a.price).slice(0,4))if(!chosen.includes(g))chosen.push(g)
    return chosen
   })
-  const pool=groups.flat()
-  const pair=price===300000
+  const pairKeys=new Set()
+  const pool=pair?groups.flatMap(group=>group.flatMap((g,i)=>Array.from(new Set([1,Math.floor(group.length/3),Math.floor(group.length*2/3)])).flatMap(offset=>{
+   const next=group[(i+offset)%group.length]
+   const key=Math.min(g.id,next.id)+':'+Math.max(g.id,next.id)
+   if(g.id===next.id||pairKeys.has(key))return []
+   pairKeys.add(key)
+   return [{id:g.id,price:g.price+next.price,second:next.id}]
+  }))):groups.flat()
   if(price<=500)pool.push(...gifts.slice(48,59))
   pool.sort((a,b)=>a.price-b.price)
-  const threshold=price/(pair?2:1)
-  const above=pool.filter(g=>g.price>threshold),below=pool.filter(g=>g.price<=threshold)
-  const winSlots=above.length?(below.length?4700:10000):0
-  const drops=[...allocate(above,winSlots,threshold,true),...allocate(below,10000-winSlots,threshold,false)]
-  if(pair)for(const d of drops){
-   const group=groups[ids.indexOf(gifts[d.gift].family)]
-   d.second=group[(group.findIndex(g=>g.id===d.gift)+1)%group.length].id
-  }
+  const above=pool.filter(g=>g.price>price),below=pool.filter(g=>g.price<=price)
+  const winSlots=above.length?(below.length?MAX_CHANCE:10000):0
+  const drops=[...allocate(above,winSlots,price,true),...allocate(below,10000-winSlots,price,false)]
   const cover=groups.slice(0,3).map((group,i)=>(i===0&&group.find(g=>g.model===leadModels[id])||group[(id*5+i)%group.length]).id)
-  if(usedLeads.has(cover[0]))cover[0]=(groups[0].find(g=>!usedLeads.has(g.id))||pool.find(g=>!usedLeads.has(g.id))).id
+  if(usedLeads.has(cover[0]))cover[0]=(groups[0].find(g=>!usedLeads.has(g.id))||pool.find(g=>!usedLeads.has(g.id)))?.id??cover[0]
   usedLeads.add(cover[0])
-  return {id,title,theme:themes[theme],hue,cover,price,drops,pair,winPct:winSlots/100,available:drops.length>0}
+  return {id,title,theme:activeThemes[theme],hue,cover,price,drops,pair,winPct:winSlots/100,available:drops.length>0}
  })
- return {cases,gifts,themes,rate,rateTime,starRate,usdDate,offline,revision:'v5.'+bases.concat(gifts.slice(48,59)).map(g=>g.price).join('.')}
+ let hash=2166136261
+ for(const g of gifts)hash=Math.imul(hash^g.price,16777619)
+ return {cases,gifts,themes:activeThemes,rate,rateTime,starRate,usdDate,offline,revision:'v7.'+gifts.length+'.'+(hash>>>0).toString(36)}
 }
 export const initial=()=>({balance:50000,bag:[],version:randomUUID()})
 export function play(s,market,req,roll){
@@ -4491,10 +4646,10 @@ export function play(s,market,req,roll){
  const target=market.gifts.find(g=>g.id===req.id)
  if(req.action!=='upgrade'||!target||target.price<=source.price)throw Error('Выбери более дорогой подарок')
  const extra=req.extra??0
- const limit=Math.min(state.balance,Math.max(0,Math.ceil(target.price*47/100)-source.price))
+ const limit=extraLimit(source,target,state.balance)
  if(!Number.isSafeInteger(extra)||extra<0||extra>limit)throw Error('Проверь сумму доплаты')
  state.balance-=extra
- const chance=Math.min(4700,Math.max(1,Math.floor(10000*(source.price+extra)/target.price)))
+ const chance=upgradeBasis(source,target,extra)
  roll??=randomInt(10000)
  const won=roll<chance?target.id:null
  if(won!==null)add(won)
@@ -4513,6 +4668,7 @@ async function request(action,data={}){
  if(!action){
   let prices=defaults
   try{const saved=JSON.parse(localStorage.getItem('trymore-quotes'));if(saved?.rateTime>defaults.rateTime&&slugs.every(k=>saved.items[k]))prices=saved}catch{}
+  prices=withExtraPrices(prices)
   m=catalogue(prices)
   state=loadDemo()||initial()
   try{saveDemo(state)}catch{throw Error('Разреши хранение данных сайта для сохранения прогресса.')}
@@ -4528,39 +4684,51 @@ async function request(action,data={}){
  }
  return navigator.locks? navigator.locks.request(profileKey,commit):commit()
 }
+function withExtraPrices(prices){
+ const items={...prices.items}
+ for(const [slug,,ton,date,auction] of catalogueData.extra)if(!items[slug])items[slug]={ton,date,auction}
+ return {...prices,items}
+}
+let refreshing=false
 async function refreshMarket(){
- if(document.hidden)return
+ if(document.hidden||refreshing)return
+ refreshing=true
  try{
-  const fresh=await update(structuredClone(defaults))
+  const [fresh]=await Promise.all([update(withExtraPrices(defaults)),refreshModelQuotes()])
   if(fresh.rateTime===defaults.rateTime&&m.rateTime>defaults.rateTime){fresh.rate=m.rate;fresh.rateTime=m.rateTime}
-  const next=catalogue(fresh)
   if(busy||dialog.open)return
+  if(pendingModelQuotes){catalogueData={...catalogueData,...pendingModelQuotes};pendingModelQuotes=null}
+  const next=catalogue(fresh)
   const changed=m.revision!==next.revision
   m=next
   localStorage.setItem('trymore-quotes',JSON.stringify(fresh))
   if(changed&&!document.querySelector('#search:focus'))render()
   else nav()
  }catch{m.offline=true;nav()}
+ finally{refreshing=false}
 }
 const wait=ms=>new Promise(r=>setTimeout(r,ms))
-async function animateArrow(roll){
+async function animateArrow(roll,mode){
  const arrow=$('.pointer')
+ if(!arrow)return
  const end=(roll+.5)/100+'%'
- if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&arrow.animate){
-  await arrow.animate([{left:'0%'},{left:'100%'},{left:'0%'},{left:'100%'},{left:end}],{duration:2250,easing:'cubic-bezier(.27,.63,.45,1)',fill:'forwards'}).finished
- }
- arrow.style.left=end
- await wait(450)
+ if(!motionReduced()&&arrow.animate){
+  const frames=(mode==='fast'?['0%',end]:['0%','99%','8%','95%',end]).map(left=>({left}))
+  const animation=arrow.animate(frames,{duration:timing[mode].arrow,easing:'cubic-bezier(.27,.63,.45,1)',fill:'forwards'})
+  await animation.finished.catch(()=>{})
+  arrow.style.left=end
+  animation.cancel()
+ }else arrow.style.left=end
 }
-async function rollCase(b,r){
- const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
- const stop=reduced?4:26
+async function rollCase(b,r,mode){
+ const reduced=motionReduced(),pace=timing[mode]
+ const stop=reduced?4:mode==='fast'?10:34
  const rails=r.rolls.map(row=>{
   const tiles=Array.from({length:stop+5},(_,i)=>{
    let n=Math.floor(Math.random()*10000)
    const d=i===stop?b.drops[row.index]:b.drops.find(x=>(n-=x.slots)<0)
    const g=gift(d.gift)
-   if(b.pair)return '<div class="tile"><div class="duo">'+photo(g)+photo(gift(d.second))+'</div><b>'+g.name+'</b><span>'+rub(g.price*2)+'</span></div>'
+   if(b.pair)return '<div class="tile"><div class="duo">'+photo(g)+photo(gift(d.second))+'</div><b>'+g.name+'</b><span>'+rub(dropPrice(d,true))+'</span></div>'
    return '<div class="tile">'+photo(g)+'<b>'+label(g)+'</b><span>'+rub(g.price)+'</span>'+'</div>'
   }).join('')
   return '<div class="reel"><div class="track">'+tiles+'</div></div>'
@@ -4568,22 +4736,23 @@ async function rollCase(b,r){
  modal('<div class="center series n'+r.rolls.length+'"><h2>'+b.title+' · ×'+r.rolls.length+'</h2>'+rails+'<p id="motion">Прокрутка подарков</p></div>',btn('skip','Пропустить','secondary'),true)
  const animations=[]
  let skip=false
- $('[data-do="skip"]').onclick=()=>{skip=true;animations.forEach(a=>a.finish())}
+ $('[data-do="skip"]').onclick=()=>{skip=true;animations.forEach(a=>{if(a.playState==='running')a.finish()})}
  const tracks=[...dialog.querySelectorAll('.track')]
- await Promise.race([Promise.allSettled(tracks.map(track=>track.children[stop].querySelector('img')?.decode())),wait(1100)])
+ await Promise.race([Promise.allSettled(tracks.map(track=>track.children[stop].querySelector('img')?.decode())),wait(mode==='fast'?120:800)])
  await Promise.all(tracks.map(async(track,i)=>{
   const step=track.children[1].offsetLeft-track.children[0].offsetLeft
   const end='translate3d(-'+stop*step+'px,0,0)'
-  if(!skip&&track.animate){
-   const anim=track.animate([{transform:'translate3d(0,0,0)'},{transform:end}],{duration:reduced?750:3300+i*180,fill:'forwards',easing:'cubic-bezier(.12,.48,.18,1)'})
+  if(!reduced&&!skip&&track.animate){
+   const anim=track.animate([{transform:'translate3d(0,0,0)'},{transform:end}],{duration:pace.reel+i*pace.reelGap,fill:'forwards',easing:'cubic-bezier(.12,.48,.18,1)'})
    animations.push(anim)
-   await anim.finished
-  }
-  track.style.transform=end
+   await anim.finished.catch(()=>{})
+   track.style.transform=end
+   anim.cancel()
+  }else track.style.transform=end
   track.children[stop].classList.add('landed')
  }))
  $('#motion').textContent='Результат'
- if(!skip)await wait(700)
+ if(!reduced&&!skip)await wait(pace.reelPause)
 }
 let lastResult
 function resultBox(r,id){
@@ -4594,7 +4763,7 @@ function resultBox(r,id){
  const prizes=r.results.map(({won,uid})=>{
   const g=gift(won),sold=!item(uid)
   const sell=sold?'<span class="sold">Продано</span>':btn('sellDrop:'+uid,'Продать','sellOne')
-  return '<div class="loot">'+photo(g)+'<div><b>'+label(g)+'</b><p>'+(g.doc?g.name:'За звёзды')+'</p><strong class="gold">'+rub(g.price)+'</strong></div>'+sell+'</div>'
+  return '<div class="loot">'+photo(g)+'<div><b>'+label(g)+'</b><p>'+(g.doc?g.name:'За звёзды')+'</p><strong class="gold">'+priceText(g)+'</strong></div>'+sell+'</div>'
  }).join('')
  const net='<div class="spread section"><b>Итог с учётом затрат</b><h3>'+(r.net>0?'+':'')+rub(r.net)+'</h3></div>'
  const soldCount=r.results.length-remaining.length
@@ -4619,19 +4788,26 @@ async function sellResults(uid){
 async function transact(action,data){
  busy=true
  try{
+ if(action==='upgrade'){
+  const panel=$('.upgrade')
+  panel.setAttribute('aria-busy','true')
+  panel.querySelectorAll('button,input').forEach(el=>{el.disabled=true})
+  $('#upgradeNotice').className='upgradeNotice'
+  $('#upgradeNotice').textContent='Идёт апгрейд…'
+ }
  const r=await request(action,data)
  if(action==='open'){
- await rollCase(m.cases[data.id],r)
+ await rollCase(m.cases[data.id],r,data.mode)
  }else if(action==='upgrade'){
- await animateArrow(r.roll);extra=0
- source=target=undefined
+ await animateArrow(r.roll,data.mode);extra=0
+ upgradeResult={won:r.won,roll:r.roll,chance:r.chance}
+ source=r.won!=null?state.bag.find(row=>row.gift===r.won)?.uid:undefined
+ target=undefined
  }
  render()
  if(action==='open')return resultBox(r,data.id)
- if(action==='upgrade'){
- const g=gift(r.won)
- modal('<div class="center result"><h2>'+(g?'Успешный апгрейд':'Подарок сгорел')+'</h2>'+(g?photo(g,'win')+'<h3>'+label(g)+' · '+rub(g.price)+'</h3>':'<p>Попытка не удалась.</p>')+'</div>',btn('close','Закрыть','secondary')+(g?btn('use:'+state.bag[0].uid,'Улучшить ещё'):''))
- }else{close();toast(action==='reset'?'Прогресс сброшен':r.credited?'Продано на '+rub(r.credited):'Баланс обновлён')}
+ if(action==='upgrade')return
+ else{close();toast(action==='reset'?'Прогресс сброшен':r.credited?'Продано на '+rub(r.credited):'Баланс обновлён')}
  }catch(e){close();render();toast(e.message)}
  finally{busy=false}
 }
@@ -4650,7 +4826,7 @@ function act(value){
  case 'clear':theme=filter=sort=0;query='';return render()
  case 'case':if(!dialog.open)quantity=1;return box(id)
  case 'qty':quantity=id;$('.actions').innerHTML=purchase(m.cases[+$('.purchase').dataset.box]);return
- case 'open':return transact('open',{id,count:quantity})
+ case 'open':case 'quickOpen':return transact('open',{id,count:quantity,mode:k==='quickOpen'?'fast':'normal'})
  case 'sellDrop':return sellResults(v)
  case 'sellSeries':return sellResults()
  case 'item':return inspect(v)
@@ -4659,7 +4835,8 @@ function act(value){
  case 'exchange':return transact('sell',{uid:v})
  case 'sources':return selectGift(true)
  case 'targets':return selectGift(false)
- case 'choose':target=id;extra=0;close();return render()
+ case 'choose':target=id;extra=0;upgradeResult=null;close();return render()
+ case 'upgradeMode':if(Object.hasOwn(timing,v)){upgradeMode=v;return render()}return
  case 'demoCredit':return transact('demoCredit',{})
  case 'confirmBag':return modal('<h2>Продать весь инвентарь?</h2><p class="section">Будут проданы все подарки, включая полученные раньше. Количество — '+state.bag.length+'.</p>',btn('close','Отмена','secondary')+btn('sellAll','Продать за '+rub(bagValue())))
  case 'sellAll':return transact('sellAll',{})
@@ -4668,11 +4845,11 @@ function act(value){
  rotation++
  const closest=targets().sort((a,b)=>Math.abs(a.price-goal)-Math.abs(b.price-goal))[0]
  if(!closest)return toast('Нет подарков дороже')
- target=closest.id;render();return}
- case 'try':return transact('upgrade',{id:target,uid:source,extra})
+ target=closest.id;extra=0;upgradeResult=null;render();return}
+ case 'try':if(target!=null)return transact('upgrade',{id:target,uid:source,extra,mode:upgradeMode});return
  case 'info':return info()
  case 'confirm':return modal('<h2>Начать заново?</h2><p class="section">Все подарки исчезнут. Баланс вернётся к 50 000 ₽.</p>',btn('close','Отмена','secondary')+btn('reset','Сбросить'))
- case 'reset':return transact('reset')
+ case 'reset':upgradeResult=null;return transact('reset')
  }
 }
 document.addEventListener('click',e=>{const el=e.target.closest('[data-do]');if(el)act(el.dataset.do)})
@@ -4693,12 +4870,14 @@ if(tg?.initData&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!sessi
 }
 if(tg?.initData){tg.ready();tg.expand();tg.BackButton.onClick(()=>act(dialog.open?'close':'cases'))}
 try{
+ await loadCatalogueData()
  for(let i=0;i<3;i++){
   try{await request();break}
   catch(e){if(i===2||e.message.includes('кнопкой меню'))throw e;await wait(600*(i+1))}
  }
  render()
  refreshMarket();setInterval(refreshMarket,900000)
+ setInterval(()=>{if(tab==='cases'&&!dialog.open&&!document.hidden&&!motionReduced()&&!$('#demoTape')?.matches(':hover')){feedOffset++;drawFeed(true)}},7800)
  }catch(e){
  main.innerHTML='<div class="empty"><h3>Нет соединения</h3><p></p><button class="primary narrow" id="retry">Повторить</button></div>'
  $('main p').textContent=e.name==='TypeError'||e.name==='TimeoutError'?'Не удалось связаться с сервером. Переоткрой приложение из меню бота.':e.message
