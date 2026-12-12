@@ -4100,9 +4100,14 @@ function photo(g,cls=''){
  return '<img '+(g.remote?'referrerpolicy="no-referrer" ':'')+(cls==='lazy'||cls.startsWith('part')?'loading="lazy" ':'')+'alt="'+label(g)+'" class="'+cls+(g.stars?' starpic':g.doc?' sticker':'')+'" src="'+src+'">'
 }
 const CASE_PRICE_CAP=300_000, GIFT_PRICE_CAP=5_000_000, MAX_CHANCE=4700
-const DROP_ROLLS=10000, DROP_LIMIT=0.96, DROP_PROFIT_CAP=150_000, DEMO_START=5_000
+const DROP_ROLLS=10000, DROP_LIMIT=0.985, DROP_PROFIT_CAP=150_000, DEMO_START=5_000
 const PRICE_TIER_CAP=2200
-const PLUSH_RARE={min:3600,max:4000,slots:40}
+const PLUSH_RARE={min:3600,max:4000,slots:40,family:'toybear'}
+function rareDropFor(title,price,id){
+ if(title==='Плюшевый рай')return PLUSH_RARE
+ if(price>5_000)return null
+ return {min:Math.ceil(price*3.2),max:Math.floor(price*4.5),slots:65+(id%4)*10}
+}
 // Total plus, break-even, large-plus subset, empty-loss subset, target average.
 const DROP_PROFILES=[
  {win:3400,even:1200,big:230,empty:280,target:.91},
@@ -4633,7 +4638,7 @@ function balanceDrops(raw,stock,price,pair,profile,feature){
  if(!losses.length||!small.length||!big.length||!even.length)return unavailable
  const winRows=allocate(diverse(small.sort((a,b)=>a.price-b.price),75),profile.win-profile.big,price,true)
  const spotlight=feature&&!pair?stock.filter(g=>g.price>=feature.min&&g.price<=feature.max&&g.quoteKind==='model')
-  .sort((a,b)=>Number(b.slug==='toybear')-Number(a.slug==='toybear')||b.price-a.price)[0]:null
+  .sort((a,b)=>Number(b.slug===feature.family)-Number(a.slug===feature.family)||b.price-a.price)[0]:null
  const featuredSlots=spotlight?feature.slots:0
  const special=spotlight?[{gift:spotlight.id,slots:featuredSlots,price:spotlight.price,listedPrice:spotlight.price,featured:true}]:[]
  const bigRows=allocate(diverse(big.sort((a,b)=>a.price-b.price),55),profile.big-featuredSlots,price,true)
@@ -4641,7 +4646,8 @@ function balanceDrops(raw,stock,price,pair,profile,feature){
  const evenRows=allocate(even,profile.even,price,false)
  const rows=[...winRows,...bigRows,...special,...evenRows,...loseRows,{gift:null,slots:profile.empty,price:0}]
  let sum=rows.reduce((total,row)=>total+row.slots*row.price,0)
- const targetTotal=Math.round(price*DROP_ROLLS*profile.target)
+ const returnTarget=(price<=5_000 ? .965 : .948)+(profile.target-.90)*.40
+ const targetTotal=Math.round(price*DROP_ROLLS*returnTarget)
  const maxTotal=Math.floor(price*DROP_ROLLS*DROP_LIMIT)
  // Move weight within a tier first, keeping the advertised plus/even frequencies.
  const shift=(tier,up)=>{
@@ -4656,7 +4662,7 @@ function balanceDrops(raw,stock,price,pair,profile,feature){
   }
   for(const [i,d] of receives.entries())d.slots+=Math.floor(moved/receives.length)+(i<moved%receives.length?1:0)
  }
- if(sum<targetTotal)shift(loseRows,true)
+ if(sum<targetTotal){shift(loseRows,true);shift(winRows,true);shift(bigRows,true)}
  if(sum>targetTotal){shift(bigRows,false);shift(winRows,false);shift(loseRows,false)}
  // Enforce the hard return limit even after integer rounding and extreme quote updates.
  if(sum>maxTotal){
@@ -4673,8 +4679,8 @@ function balanceDrops(raw,stock,price,pair,profile,feature){
  const type=d=>d.even?'even':isBig(d.price,price)?'big':d.price>price?'win':'loss'
  const priced=rows.filter(d=>d.gift!=null&&!d.featured), masses=new Map()
  for(const d of priced)masses.set(d.listedPrice,(masses.get(d.listedPrice)||0)+d.slots)
- const maxAllowed=Math.min(maxTotal,Math.max(sum,Math.floor(price*DROP_ROLLS*(profile.target+.005))))
- const minAllowed=Math.min(sum,Math.floor(price*DROP_ROLLS*(profile.target-.012)))
+ const maxAllowed=Math.min(maxTotal,Math.max(sum,Math.floor(price*DROP_ROLLS*(returnTarget+.004))))
+ const minAllowed=Math.min(sum,Math.floor(price*DROP_ROLLS*(returnTarget-.006)))
  for(const [listed] of [...masses].sort((a,b)=>b[1]-a[1])){
   if(masses.get(listed)<=PRICE_TIER_CAP)continue
   const donors=priced.filter(d=>d.listedPrice===listed).sort((a,b)=>b.slots-a.slots)
@@ -4761,7 +4767,7 @@ export function catalogue({items,rate,rateTime,offline,usd=82.7937,usdDate='2026
   }))):groups.flat()
   if(price<=500)pool.push(...gifts.slice(48,59))
   pool.sort((a,b)=>a.price-b.price)
-  const distribution=balanceDrops(pool,fallbackStock,price,pair,DROP_PROFILES[(id*17+2)%DROP_PROFILES.length],title==='Плюшевый рай'?PLUSH_RARE:null)
+  const distribution=balanceDrops(pool,fallbackStock,price,pair,DROP_PROFILES[(id*17+2)%DROP_PROFILES.length],rareDropFor(title,price,id))
   const cover=groups.slice(0,3).map((group,i)=>(i===0&&group.find(g=>g.model===leadModels[id])||group[(id*5+i)%group.length]).id)
   if(usedLeads.has(cover[0]))cover[0]=(groups[0].find(g=>!usedLeads.has(g.id))||pool.find(g=>!usedLeads.has(g.id)))?.id??cover[0]
   usedLeads.add(cover[0])
@@ -4769,7 +4775,7 @@ export function catalogue({items,rate,rateTime,offline,usd=82.7937,usdDate='2026
  })
  let hash=2166136261
  for(const g of gifts)hash=Math.imul(hash^g.price,16777619)
- return {cases,gifts,themes:activeThemes,rate,rateTime,starRate,usdDate,offline,revision:'v13.'+gifts.length+'.'+(hash>>>0).toString(36)}
+ return {cases,gifts,themes:activeThemes,rate,rateTime,starRate,usdDate,offline,revision:'v14.'+gifts.length+'.'+(hash>>>0).toString(36)}
 }
 const blankStats=()=>({total:0,win:0,even:0,loss:0,empty:0,net:0})
 export const initial=()=>({balance:DEMO_START,bag:[],openStats:blankStats(),version:randomUUID()})
