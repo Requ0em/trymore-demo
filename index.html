@@ -4102,6 +4102,7 @@ function photo(g,cls=''){
 const CASE_PRICE_CAP=300_000, GIFT_PRICE_CAP=5_000_000, MAX_CHANCE=4700
 const DROP_ROLLS=10000, DROP_LIMIT=0.96, DROP_PROFIT_CAP=150_000, DEMO_START=5_000
 const PRICE_TIER_CAP=2200
+const PLUSH_RARE={min:3600,max:4000,slots:40}
 // Total plus, break-even, large-plus subset, empty-loss subset, target average.
 const DROP_PROFILES=[
  {win:3400,even:1200,big:230,empty:280,target:.91},
@@ -4285,7 +4286,7 @@ function box(id){
  modal('<div class="caseTitle">'+art(id)+'<div><p>'+b.theme+'</p><h2>'+b.title+'</h2><p>'+pool.length+(b.pair?' пар · ':' подарков · ')+rub(b.price)+'</p></div></div>'+
  (b.available?'<div class="odds oddsThree"><div><b>'+pct(winPct)+'</b>В плюс</div><div><b>'+pct(b.evenPct)+'</b>В ноль</div><div><b>'+pct(100-winPct-b.evenPct)+'</b>В минус</div></div><div class="payoutSummary"><span>Средняя выплата: <b>'+pct(b.rtp)+'</b> от цены</span><span>Макс. дроп: <b>'+rub(b.maxPayout)+'</b></span></div>':'<p>Кейс недоступен: не удалось составить сбалансированный пул при текущих ценах.</p>')+
  (b.pair?'<p>При выпадении подарков получишь пару моделей. Ниже указана общая стоимость пары.</p>':'<p>Выпавший подарок можно оставить или продать за тестовые рубли.</p>')+
- (b.available?'<div class="outcomeNote"><b>Крупный плюс:</b> '+pct(b.bigPct)+' · <b>Пусто:</b> '+pct(b.emptyPct)+'<br>Открытия независимы, даже в серии. «В ноль» включает стоимость подарка и автоматический возврат. «Пусто» означает потерю цены кейса без подарка.</div>':'')+
+ (b.available?'<div class="outcomeNote"><b>Крупный плюс:</b> '+pct(b.bigPct)+' · <b>Пусто:</b> '+pct(b.emptyPct)+(b.featuredPct?'<br><b>Редкий подарок:</b> '+rub(b.featuredPayout)+' · '+pct(b.featuredPct):'')+'<br>Открытия независимы, даже в серии. «В ноль» включает стоимость подарка и автоматический возврат. «Пусто» означает потерю цены кейса без подарка.</div>':'')+
  section('В ноль',pool.filter(d=>d.even))+section('За звёзды',normalPool.filter(d=>gift(d.gift).stars))+section(b.pair?'Пары подарков':'Коллекционные',normalPool.filter(d=>!gift(d.gift).stars)),purchase(b))
 }
 function inspect(uid){
@@ -4301,7 +4302,10 @@ function upgradeNotice(){
  return '<div id="upgradeNotice" class="upgradeNotice'+(r?(g?' is-win':' is-loss'):'')+'" role="status" aria-live="polite">'+(r?(g?'Получено: '+label(g)+' · '+rub(g.price):'Апгрейд не удался. Подарок сгорел.'):'Выбери подарок и цель для апгрейда.')+'</div>'
 }
 function upgrade(){
- if(!item(source)){source=state.bag[0].uid;extra=0}
+ if(!item(source)){
+  source=state.bag.reduce((cheapest,row)=>gift(row.gift).price<gift(cheapest.gift).price?row:cheapest).uid
+  extra=0
+ }
  const a=gift(item(source).gift)
  if(!gift(target)||gift(target).price<=a.price)target=undefined
  const b=gift(target)
@@ -4565,7 +4569,7 @@ function reserveAround(stock,target,accept,limit=4){
  for(let i=Math.max(0,lo-22);i<Math.min(stock.length,lo+22);i++)if(accept(stock[i]))near.push(stock[i])
  return diverse(near.sort((a,b)=>Math.abs(a.price-target)-Math.abs(b.price-target)),limit)
 }
-function balanceDrops(raw,stock,price,pair,profile){
+function balanceDrops(raw,stock,price,pair,profile,feature){
  const ceiling=payoutCap(price), unique=new Set(), pool=[]
  const add=g=>{
   if(g.price>ceiling||g.second===g.id)return
@@ -4628,10 +4632,14 @@ function balanceDrops(raw,stock,price,pair,profile){
  const unavailable={drops:[],winPct:0,evenPct:0,bigPct:0,emptyPct:0,rtp:0,maxPayout:0,available:false}
  if(!losses.length||!small.length||!big.length||!even.length)return unavailable
  const winRows=allocate(diverse(small.sort((a,b)=>a.price-b.price),75),profile.win-profile.big,price,true)
- const bigRows=allocate(diverse(big.sort((a,b)=>a.price-b.price),55),profile.big,price,true)
+ const spotlight=feature&&!pair?stock.filter(g=>g.price>=feature.min&&g.price<=feature.max&&g.quoteKind==='model')
+  .sort((a,b)=>Number(b.slug==='toybear')-Number(a.slug==='toybear')||b.price-a.price)[0]:null
+ const featuredSlots=spotlight?feature.slots:0
+ const special=spotlight?[{gift:spotlight.id,slots:featuredSlots,price:spotlight.price,listedPrice:spotlight.price,featured:true}]:[]
+ const bigRows=allocate(diverse(big.sort((a,b)=>a.price-b.price),55),profile.big-featuredSlots,price,true)
  const loseRows=allocate(losses,DROP_ROLLS-profile.win-profile.even-profile.empty,price,false)
  const evenRows=allocate(even,profile.even,price,false)
- const rows=[...winRows,...bigRows,...evenRows,...loseRows,{gift:null,slots:profile.empty,price:0}]
+ const rows=[...winRows,...bigRows,...special,...evenRows,...loseRows,{gift:null,slots:profile.empty,price:0}]
  let sum=rows.reduce((total,row)=>total+row.slots*row.price,0)
  const targetTotal=Math.round(price*DROP_ROLLS*profile.target)
  const maxTotal=Math.floor(price*DROP_ROLLS*DROP_LIMIT)
@@ -4663,7 +4671,7 @@ function balanceDrops(raw,stock,price,pair,profile){
  // Redistribute excessive concentration by the gift's advertised price, not
  // by its name or the total after a bonus. Keep sign, odds and payout bounds.
  const type=d=>d.even?'even':isBig(d.price,price)?'big':d.price>price?'win':'loss'
- const priced=rows.filter(d=>d.gift!=null), masses=new Map()
+ const priced=rows.filter(d=>d.gift!=null&&!d.featured), masses=new Map()
  for(const d of priced)masses.set(d.listedPrice,(masses.get(d.listedPrice)||0)+d.slots)
  const maxAllowed=Math.min(maxTotal,Math.max(sum,Math.floor(price*DROP_ROLLS*(profile.target+.005))))
  const minAllowed=Math.min(sum,Math.floor(price*DROP_ROLLS*(profile.target-.012)))
@@ -4690,8 +4698,8 @@ function balanceDrops(raw,stock,price,pair,profile){
  const rtp=100*sum/(price*DROP_ROLLS)
  const maxPayout=Math.max(...filtered.map(d=>d.price))
  const bigSlots=filtered.filter(d=>isBig(d.price,price)).reduce((n,d)=>n+d.slots,0)
- if(sum>maxTotal||!wins||wins>profile.win||ties!==profile.even||!bigSlots||maxPayout>ceiling)return unavailable
- return {drops:filtered.map(({price:_,listedPrice:__,...d})=>({...d,pct:d.slots/100})),winPct:wins/100,evenPct:ties/100,bigPct:bigSlots/100,emptyPct:profile.empty/100,rtp,maxPayout,available:true}
+ if(sum>maxTotal||!wins||wins>profile.win||ties!==profile.even||!bigSlots||maxPayout>Math.max(ceiling,spotlight?.price||0))return unavailable
+ return {drops:filtered.map(({price:_,listedPrice:__,...d})=>({...d,pct:d.slots/100})),winPct:wins/100,evenPct:ties/100,bigPct:bigSlots/100,emptyPct:profile.empty/100,featuredPct:featuredSlots/100,featuredPayout:spotlight?.price,rtp,maxPayout,available:true}
 }
 export function catalogue({items,rate,rateTime,offline,usd=82.7937,usdDate='2026-12-12'},data=catalogueData){
  // Preserve indices 0..58 and append new families only after every existing model.
@@ -4753,7 +4761,7 @@ export function catalogue({items,rate,rateTime,offline,usd=82.7937,usdDate='2026
   }))):groups.flat()
   if(price<=500)pool.push(...gifts.slice(48,59))
   pool.sort((a,b)=>a.price-b.price)
-  const distribution=balanceDrops(pool,fallbackStock,price,pair,DROP_PROFILES[(id*17+2)%DROP_PROFILES.length])
+  const distribution=balanceDrops(pool,fallbackStock,price,pair,DROP_PROFILES[(id*17+2)%DROP_PROFILES.length],title==='Плюшевый рай'?PLUSH_RARE:null)
   const cover=groups.slice(0,3).map((group,i)=>(i===0&&group.find(g=>g.model===leadModels[id])||group[(id*5+i)%group.length]).id)
   if(usedLeads.has(cover[0]))cover[0]=(groups[0].find(g=>!usedLeads.has(g.id))||pool.find(g=>!usedLeads.has(g.id)))?.id??cover[0]
   usedLeads.add(cover[0])
@@ -4761,7 +4769,7 @@ export function catalogue({items,rate,rateTime,offline,usd=82.7937,usdDate='2026
  })
  let hash=2166136261
  for(const g of gifts)hash=Math.imul(hash^g.price,16777619)
- return {cases,gifts,themes:activeThemes,rate,rateTime,starRate,usdDate,offline,revision:'v12.'+gifts.length+'.'+(hash>>>0).toString(36)}
+ return {cases,gifts,themes:activeThemes,rate,rateTime,starRate,usdDate,offline,revision:'v13.'+gifts.length+'.'+(hash>>>0).toString(36)}
 }
 const blankStats=()=>({total:0,win:0,even:0,loss:0,empty:0,net:0})
 export const initial=()=>({balance:DEMO_START,bag:[],openStats:blankStats(),version:randomUUID()})
@@ -4995,7 +5003,7 @@ async function transact(action,data){
  }else if(action==='upgrade'){
  await animateArrow(r.roll,data.mode);extra=0
  upgradeResult={won:r.won,roll:r.roll,chance:r.chance}
- source=r.won!=null?state.bag.find(row=>row.gift===r.won)?.uid:undefined
+ source=undefined
  target=undefined
  }
  render()
