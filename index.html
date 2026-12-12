@@ -152,7 +152,7 @@ button.gift:hover,.gift.selected,.slot:hover{border-color:var(--gold)}
 .caseTitle h2{font-size:21px}
 .preview{display:flex;gap:8px;overflow-x:auto;margin:18px -3px 12px;padding-bottom:7px;scrollbar-width:thin;scroll-snap-type:x proximity}
 .preview img{width:76px;height:76px;border-radius:15px;scroll-snap-align:start}
-.odds{display:grid;grid-template-columns:repeat(3,1fr);margin:12px 0;background:#ffffff06;padding:12px 0;border-radius:14px}
+.odds{display:grid;grid-template-columns:repeat(2,1fr);margin:12px 0;background:#ffffff06;padding:12px 0;border-radius:14px}
 .odds div{display:grid;text-align:center;color:#bbbcc4;font-size:12px}
 .odds div+div{border-left:1px solid #ffffff15}
 .odds b{font-size:17px;color:white}
@@ -230,6 +230,18 @@ dialog{touch-action:pan-x pan-y}
  .toolbar{margin-bottom:12px}
  .result{padding-top:27px}
 }
+
+.saleActions{width:100%;display:grid;gap:8px}
+.saleActions .row button{min-width:0;padding-inline:5px}
+.sellOne,.sold{padding:10px 12px;border-radius:12px;font-size:13px;font-weight:800}
+.sellOne,.sellSeries{background:#ffda3515;color:var(--gold);border:1px solid #ffda3526}
+.sellOne:hover,.sellSeries:hover{background:#ffda3525}
+.sold,.soldTotal{color:#74dfad}
+.soldTotal{margin-top:5px}
+.result:has(.loot){padding-top:18px}
+.loot:has(.sold) img{opacity:.55}
+.loot:has(.sellOne),.loot:has(.sold){margin-top:8px;padding:7px 10px}
+.loot p{font-size:12px}
 </style>
 <script>// WebView
 (function () {
@@ -4075,10 +4087,10 @@ function box(id){
  const b=m.cases[id]
  const pool=b.drops.filter(d=>d.gift!==null).sort((a,b)=>gift(b.gift).price-gift(a.gift).price)
  const section=(title,rows)=>rows.length?'<h3 class="section">'+title+' · '+rows.length+'</h3><div class="gifts">'+rows.map(d=>card(gift(d.gift),null,pct(d.pct))).join('')+'</div>':''
- const blank=b.drops.at(-1).pct
+ const winPct=b.winPct
  modal('<div class="caseTitle">'+art(id)+'<div><p>'+b.theme+'</p><h2>'+b.title+'</h2><p>'+pool.length+' подарков · '+rub(b.price)+'</p></div></div>'+
- '<div class="odds"><div><b>47%</b>В плюс</div><div><b>'+pct(53-blank)+'</b>До цены кейса</div><div><b>'+pct(blank)+'</b>Без приза</div></div>'+
- '<p>Шансы за одно открытие. Стоимость кейса списывается полностью.</p>'+
+ '<div class="odds"><div><b>'+pct(winPct)+'</b>Дороже кейса</div><div><b>'+pct(100-winPct)+'</b>До цены кейса</div></div>'+
+ '<p>Каждый кейс даёт один подарок. Его можно оставить или продать за тестовые рубли.</p>'+
  section('За звёзды',pool.filter(d=>gift(d.gift).stars))+section('Коллекционные',pool.filter(d=>!gift(d.gift).stars)),purchase(b))
 }
 function inspect(uid){
@@ -4099,7 +4111,7 @@ function upgrade(){
 }
 const targets=()=>m.gifts.filter(g=>(g.doc||g.stars)&&g.price>gift(item(source).gift).price).sort((a,b)=>a.price-b.price)
 function info(){
- modal('<h2>Тестовый баланс</h2><h2 class="gold">'+rub(state.balance)+'</h2><p>Прогресс сохранён только на этом устройстве. Подарки и рубли виртуальные. Их нельзя вывести или перевести в Telegram.</p><div class="list"><div class="spread">Флор Fragment<span>'+date(m.gifts.map(g=>g.date).sort()[0])+'</span></div><div class="spread">Курс TonAPI<span>1 TON = '+m.rate.toFixed(2)+' ₽</span></div><div class="spread">Курс получен<span>'+new Date(m.rateTime).toLocaleString('ru-RU')+'</span></div></div><p>Минимальная фиксированная цена коллекции без аукционов. Иллюстрация показывает один из экземпляров. Флор публикуется раз в день, проверяем данные каждые 15 минут. Если цены нет, остаётся последняя известная.</p><h3 class="section">Обычные подарки</h3><p>1 ★ ≈ '+m.starRate.toFixed(3)+' ₽. Ориентир — 0,015 $ за звезду по курсу <a href="https://www.cbr-xml-daily.ru/" target="_blank">ЦБ</a> от '+date(m.usdDate)+'. В Telegram цена зависит от способа покупки.</p><h3 class="section">Кейсы и апгрейд</h3><p>Цены кейсов фиксированы. 47% — подарок дороже кейса, При проигрыше выпадает менее дорогой подарок или ничего. Вся стоимость открытия списывается с баланса. Для апгрейда шанс равен отношению цен с округлением вниз до 0,01%, максимум 47%. При провале исходный подарок сгорает. При обмене в инвентаре начисляется текущая цена.</p>',btn('confirm','Сбросить прогресс','secondary'))
+ modal('<h2>Тестовый баланс</h2><h2 class="gold">'+rub(state.balance)+'</h2><p>Прогресс сохранён только на этом устройстве. Подарки и рубли виртуальные. Их нельзя вывести или перевести в Telegram.</p><div class="list"><div class="spread">Флор Fragment<span>'+date(m.gifts.map(g=>g.date).sort()[0])+'</span></div><div class="spread">Курс TonAPI<span>1 TON = '+m.rate.toFixed(2)+' ₽</span></div><div class="spread">Курс получен<span>'+new Date(m.rateTime).toLocaleString('ru-RU')+'</span></div></div><p>Минимальная фиксированная цена коллекции без аукционов. Иллюстрация показывает один из экземпляров. Флор публикуется раз в день, проверяем данные каждые 15 минут. Если цены нет, остаётся последняя известная.</p><h3 class="section">Обычные подарки</h3><p>1 ★ ≈ '+m.starRate.toFixed(3)+' ₽. Ориентир — 0,015 $ за звезду по курсу <a href="https://www.cbr-xml-daily.ru/" target="_blank">ЦБ</a> от '+date(m.usdDate)+'. В Telegram цена зависит от способа покупки.</p><h3 class="section">Кейсы и апгрейд</h3><p>Цены кейсов фиксированы. За каждое открытие выпадает один подарок. Его можно продать сразу или оставить в инвентаре. «Продать всё» относится только к текущей серии. Вся стоимость открытия списывается с баланса. Для апгрейда шанс равен отношению цен с округлением вниз до 0,01%, максимум 47%. При провале исходный подарок сгорает. При обмене в инвентаре начисляется текущая цена.</p>',btn('confirm','Сбросить прогресс','secondary'))
 }
 
 const randomUUID=()=>crypto.randomUUID()
@@ -4197,12 +4209,12 @@ export function catalogue({items,rate,rateTime,offline,usd=82.7937,usdDate='2026
   if(price<=500)pool.push(...gifts.slice(48,59))
   pool.sort((a,b)=>a.price-b.price)
   const above=pool.filter(g=>g.price>price),below=pool.filter(g=>g.price<=price)
-  const drops=[...allocate(above,4700,price,true),...allocate(below,5250,price,false)]
-  drops.push({gift:null,slots:below.length?50:5300,pct:below.length?0.5:53})
+  const winSlots=above.length?(below.length?4700:10000):0
+  const drops=[...allocate(above,winSlots,price,true),...allocate(below,10000-winSlots,price,false)]
   const cover=groups.slice(0,3).map((group,i)=>i===0?group.find(g=>g.model===leadModels[id]).id:group[(id*3+i)%group.length].id)
-  return {id,title,theme:themes[theme],hue,cover,price,drops,available:above.length>0}
+  return {id,title,theme:themes[theme],hue,cover,price,drops,winPct:winSlots/100,available:drops.length>0}
  })
- return {cases,gifts,themes,rate,rateTime,starRate,usdDate,offline,revision:'v3.'+gifts.slice(0,59).map(g=>g.price).join('.')}
+ return {cases,gifts,themes,rate,rateTime,starRate,usdDate,offline,revision:'v4.'+gifts.slice(0,59).map(g=>g.price).join('.')}
 }
 export const initial=()=>({balance:50000,bag:[],version:randomUUID()})
 export function play(s,market,req,roll){
@@ -4210,7 +4222,11 @@ export function play(s,market,req,roll){
  if(req.revision!==market.revision)throw Error('Цены обновились. Проверь их перед повтором.')
  const state=structuredClone(s)
  state.version=randomUUID()
- const add=gift=>state.bag.unshift({uid:randomUUID(),gift})
+ const add=gift=>{
+  const uid=randomUUID()
+  state.bag.unshift({uid,gift})
+  return uid
+ }
  if(req.action==='reset')return {state:initial()}
  if(req.action==='open'){
   const box=market.cases.find(b=>b.id===req.id)
@@ -4225,11 +4241,22 @@ export function play(s,market,req,roll){
    let edge=0
    const index=box.drops.findIndex(d=>draw<(edge+=d.slots))
    const won=box.drops[index].gift
-   if(won!==null)add(won)
-   return {index,won}
+   return {index,won,uid:add(won)}
   })
+  state.lastOpening=results.map(row=>row.uid)
   const net=results.reduce((total,row)=>total+(market.gifts[row.won]?.price||0),-cost)
   return {state,results,cost,net,...results[0]}
+ }
+ if(req.action==='sellDrops'){
+  const uids=req.uids
+  if(!Array.isArray(uids)||!uids.length||uids.length>5||new Set(uids).size!==uids.length||
+    !uids.every(uid=>state.lastOpening?.includes(uid)))throw Error('Выбери подарки из последнего открытия')
+  const rows=state.bag.filter(row=>uids.includes(row.uid))
+  if(rows.length!==uids.length)throw Error('Подарок уже продан или использован')
+  const credited=rows.reduce((sum,row)=>sum+market.gifts[row.gift].price,0)
+  state.bag=state.bag.filter(row=>!uids.includes(row.uid))
+  state.balance+=credited
+  return {state,credited}
  }
  const i=state.bag.findIndex(b=>b.uid===req.uid)
  if(i<0)throw Error('Подарок не найден')
@@ -4248,7 +4275,7 @@ export function play(s,market,req,roll){
  return {state,won,roll,chance}
 }
 
-const defaults={"rate":63.31007593145496,"rateTime":1797054262711,"items":{"lolpop":{"ton":8,"date":"2026-12-11"},"candycane":{"ton":8,"date":"2026-12-11"},"icecream":{"ton":8,"date":"2026-12-11"},"stellarrocket":{"ton":8,"date":"2026-12-11"},"petsnake":{"ton":8,"date":"2026-12-11"},"witchhat":{"ton":9,"date":"2026-12-11"},"moonpendant":{"ton":10,"date":"2026-12-11"},"lightsword":{"ton":10,"date":"2026-12-11"},"cookieheart":{"ton":9,"date":"2026-12-11"},"easteregg":{"ton":8,"date":"2026-12-11"},"winterwreath":{"ton":9,"date":"2026-12-11"},"gingercookie":{"ton":9,"date":"2026-12-11"},"starnotepad":{"ton":8,"date":"2026-12-11"},"happybrownie":{"ton":8,"date":"2026-12-11"},"lushbouquet":{"ton":12,"date":"2026-12-11"},"jesterhat":{"ton":8,"date":"2026-12-11"},"bdaycandle":{"ton":8,"date":"2026-12-11"},"snowglobe":{"ton":14,"date":"2026-12-11"},"jackinthebox":{"ton":8,"date":"2026-12-11"},"sakuraflower":{"ton":15,"date":"2026-12-11"},"bunnymuffin":{"ton":14,"date":"2026-12-11"},"mythmask":{"ton":14,"date":"2026-12-11"},"tophat":{"ton":15,"date":"2026-12-11"},"flyingbroom":{"ton":19,"date":"2026-12-11"},"madpumpkin":{"ton":19,"date":"2026-12-11"},"luckylocket":{"ton":20,"date":"2026-12-11"},"crystalball":{"ton":24,"date":"2026-12-11"},"lovepotion":{"ton":25,"date":"2026-12-11"},"valentinebox":{"ton":20,"date":"2026-12-11"},"recordplayer":{"ton":20,"date":"2026-12-11"},"cupidcharm":{"ton":35,"date":"2026-12-11"},"rarebird":{"ton":40,"date":"2026-12-11"},"toybear":{"ton":48,"date":"2026-12-11"},"electricskull":{"ton":49,"date":"2026-12-11"},"diamondring":{"ton":58,"date":"2026-12-11"},"genielamp":{"ton":58,"date":"2026-12-11"},"nekohelmet":{"ton":58,"date":"2026-12-11"},"bondedring":{"ton":63,"date":"2026-12-11"},"voodoodoll":{"ton":63,"date":"2026-12-11"},"swisswatch":{"ton":85,"date":"2026-12-11"},"gemsignet":{"ton":105,"date":"2026-12-11"},"iongem":{"ton":109,"date":"2026-12-11"},"minioscar":{"ton":121,"date":"2026-12-11"},"nailbracelet":{"ton":170,"date":"2026-12-11"},"lootbag":{"ton":189,"date":"2026-12-11"},"astralshard":{"ton":199,"date":"2026-12-11"},"heroichelmet":{"ton":260,"date":"2026-12-11"},"heartlocket":{"ton":1778,"date":"2026-12-11"}},"usd":82.7937,"usdDate":"2026-12-12","offline":false}
+const defaults={"rate":63.2516640069184,"rateTime":1797054712026,"items":{"lolpop":{"ton":8,"date":"2026-12-11"},"candycane":{"ton":8,"date":"2026-12-11"},"icecream":{"ton":8,"date":"2026-12-11"},"stellarrocket":{"ton":8,"date":"2026-12-11"},"petsnake":{"ton":8,"date":"2026-12-11"},"witchhat":{"ton":9,"date":"2026-12-11"},"moonpendant":{"ton":10,"date":"2026-12-11"},"lightsword":{"ton":10,"date":"2026-12-11"},"cookieheart":{"ton":9,"date":"2026-12-11"},"easteregg":{"ton":8,"date":"2026-12-11"},"winterwreath":{"ton":9,"date":"2026-12-11"},"gingercookie":{"ton":9,"date":"2026-12-11"},"starnotepad":{"ton":8,"date":"2026-12-11"},"happybrownie":{"ton":8,"date":"2026-12-11"},"lushbouquet":{"ton":12,"date":"2026-12-11"},"jesterhat":{"ton":8,"date":"2026-12-11"},"bdaycandle":{"ton":8,"date":"2026-12-11"},"snowglobe":{"ton":14,"date":"2026-12-11"},"jackinthebox":{"ton":8,"date":"2026-12-11"},"sakuraflower":{"ton":15,"date":"2026-12-11"},"bunnymuffin":{"ton":14,"date":"2026-12-11"},"mythmask":{"ton":14,"date":"2026-12-11"},"tophat":{"ton":15,"date":"2026-12-11"},"flyingbroom":{"ton":19,"date":"2026-12-11"},"madpumpkin":{"ton":19,"date":"2026-12-11"},"luckylocket":{"ton":20,"date":"2026-12-11"},"crystalball":{"ton":24,"date":"2026-12-11"},"lovepotion":{"ton":25,"date":"2026-12-11"},"valentinebox":{"ton":20,"date":"2026-12-11"},"recordplayer":{"ton":20,"date":"2026-12-11"},"cupidcharm":{"ton":35,"date":"2026-12-11"},"rarebird":{"ton":40,"date":"2026-12-11"},"toybear":{"ton":48,"date":"2026-12-11"},"electricskull":{"ton":49,"date":"2026-12-11"},"diamondring":{"ton":58,"date":"2026-12-11"},"genielamp":{"ton":58,"date":"2026-12-11"},"nekohelmet":{"ton":58,"date":"2026-12-11"},"bondedring":{"ton":63,"date":"2026-12-11"},"voodoodoll":{"ton":63,"date":"2026-12-11"},"swisswatch":{"ton":85,"date":"2026-12-11"},"gemsignet":{"ton":105,"date":"2026-12-11"},"iongem":{"ton":109,"date":"2026-12-11"},"minioscar":{"ton":121,"date":"2026-12-11"},"nailbracelet":{"ton":170,"date":"2026-12-11"},"lootbag":{"ton":189,"date":"2026-12-11"},"astralshard":{"ton":199,"date":"2026-12-11"},"heroichelmet":{"ton":260,"date":"2026-12-11"},"heartlocket":{"ton":1778,"date":"2026-12-11"}},"usd":82.7937,"usdDate":"2026-12-12","offline":false}
 const profileKey='trymore-demo-v1-'+(tg?.initDataUnsafe?.user?.id||'browser')
 function loadDemo(){
  try{return JSON.parse(localStorage.getItem(profileKey))}catch{return null}
@@ -4303,7 +4330,7 @@ async function rollCase(b,r){
    let n=Math.floor(Math.random()*10000)
    const d=i===stop?b.drops[row.index]:b.drops.find(x=>(n-=x.slots)<0)
    const g=gift(d.gift)
-   return '<div class="tile">'+(g?photo(g)+'<b>'+label(g)+'</b><span>'+rub(g.price)+'</span>':'<b>Без приза</b>')+'</div>'
+   return '<div class="tile">'+photo(g)+'<b>'+label(g)+'</b><span>'+rub(g.price)+'</span>'+'</div>'
   }).join('')
   return '<div class="reel"><div class="track">'+tiles+'</div></div>'
  }).join('')
@@ -4327,14 +4354,36 @@ async function rollCase(b,r){
  $('#motion').textContent='Результат'
  if(!skip)await wait(700)
 }
+let lastResult
 function resultBox(r,id){
+ lastResult={r,id}
  const b=m.cases[id], count=r.results.length
- const prizes=r.results.map(({won})=>{
-  const g=gift(won)
-  return g?'<div class="loot">'+photo(g)+'<div><b>'+label(g)+'</b><p>'+(g.doc?g.name:'За звёзды')+'</p></div><strong class="gold">'+rub(g.price)+'</strong></div>':'<div class="loot"><p>Без приза</p></div>'
+ const remaining=r.results.filter(row=>item(row.uid))
+ const total=remaining.reduce((sum,row)=>sum+gift(row.won).price,0)
+ const prizes=r.results.map(({won,uid})=>{
+  const g=gift(won),sold=!item(uid)
+  const sell=sold?'<span class="sold">Продано</span>':btn('sellDrop:'+uid,'Продать','sellOne')
+  return '<div class="loot">'+photo(g)+'<div><b>'+label(g)+'</b><p>'+(g.doc?g.name:'За звёзды')+'</p><strong class="gold">'+rub(g.price)+'</strong></div>'+sell+'</div>'
  }).join('')
  const net='<div class="spread section"><b>Итог с учётом затрат</b><h3>'+(r.net>0?'+':'')+rub(r.net)+'</h3></div>'
- modal('<div class="result"><h2>'+b.title+' · ×'+count+'</h2><p>Списано '+rub(r.cost)+' · На балансе '+rub(state.balance)+'</p>'+prizes+net+'</div>',btn('case:'+id,'К кейсу','secondary')+btn('open:'+id,'Ещё ×'+count+' · '+rub(r.cost),'primary',r.cost>state.balance))
+ const soldCount=count-remaining.length
+ const summary=soldCount?'<p class="soldTotal" role="status">Продано '+soldCount+' из '+count+' · Зачислено '+rub(r.net+r.cost-total)+'</p>':''
+ const bulk=count>1&&remaining.length?btn('sellSeries',(soldCount?'Продать оставшиеся':'Продать всё')+' · '+rub(total),'secondary sellSeries'):''
+ const controls='<div class="saleActions">'+bulk+'<div class="row">'+btn('case:'+id,'К кейсу','secondary')+btn('open:'+id,'Ещё ×'+count+' · '+rub(r.cost),'primary',r.cost>state.balance)+'</div></div>'
+ modal('<div class="result"><h2>'+b.title+' · ×'+count+'</h2><p>Списано '+rub(r.cost)+' · На балансе '+rub(state.balance)+'</p>'+summary+prizes+net+'</div>',controls)
+}
+async function sellResults(uid){
+ if(!lastResult||busy)return
+ const {r,id}=lastResult
+ const uids=r.results.filter(row=>item(row.uid)&&(!uid||uid===row.uid)).map(row=>row.uid)
+ if(!uids.length)return
+ busy=true
+ try{
+  await request('sellDrops',{uids})
+  render()
+  resultBox(r,id)
+ }catch(e){close();render();toast(e.message)}
+ finally{busy=false}
 }
 async function transact(action,data){
  busy=true
@@ -4367,6 +4416,8 @@ function act(value){
  case 'case':if(!dialog.open)quantity=1;return box(id)
  case 'qty':quantity=id;$('.actions').innerHTML=purchase(m.cases[+$('.purchase').dataset.box]);return
  case 'open':return transact('open',{id,count:quantity})
+ case 'sellDrop':return sellResults(v)
+ case 'sellSeries':return sellResults()
  case 'item':return inspect(v)
  case 'use':return chooseSource(v)
  case 'sell':return modal('<h2>Обменять подарок?</h2><p class="section">'+gift(item(v).gift).name+' исчезнет из инвентаря.</p>',btn('exchange:'+v,'Получить '+rub(gift(item(v).gift).price)))
