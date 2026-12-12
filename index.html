@@ -4681,6 +4681,40 @@ function balanceDrops(raw,stock,price,pair,profile,feature){
    }
   }
  }
+ // No streak rules: lift the upper tail by moving tickets within this fixed table.
+ // Apply after calibration so a bonus to rare drops can't create more low loot.
+ const bigPrizes=rows.filter(d=>!d.featured&&d.slots&&isBig(d.price,price)).sort((a,b)=>a.price-b.price)
+ const lowLoot=[...loseRows,...coinRows].filter(d=>d.price<=price*.75).sort((a,b)=>a.price-b.price)
+ const midLoot=loseRows.filter(d=>d.price>price*.75).sort((a,b)=>a.price-b.price)
+ const smallWins=winRows.filter(d=>!isBig(d.price,price)).sort((a,b)=>b.price-a.price)
+ let winning=rows.reduce((n,d)=>n+(d.price>price?d.slots:0),0)
+ const moveTickets=(fromRows,toRows,limit)=>{
+  let moved=0,i=0
+  for(const from of fromRows){
+   const keep=Math.max(1,Math.floor(from.slots*.8))
+   while(moved<limit&&from.slots>keep){
+    let target=null,winnerDelta=0
+    for(let j=0;j<toRows.length;j++){
+     const to=toRows[i++%toRows.length]
+     const delta=Number(to.price>price)-Number(from.price>price)
+     if(to.price<=from.price||winning+delta>4900||sum+to.price-from.price>maxTotal)continue
+     target=to;winnerDelta=delta;break
+    }
+    if(!target)break
+    from.slots--;target.slots++;moved++;winning+=winnerDelta;sum+=target.price-from.price
+   }
+   if(moved>=limit)break
+  }
+  return moved
+ }
+ const donors=[...evenRows,...lowLoot,...smallWins]
+ if(special.length)moveTickets(donors,special,price===1000&&feature===PLUSH_RARE?20:15)
+ let left=125
+ left-=moveTickets(evenRows,bigPrizes,Math.min(left,50))
+ left-=moveTickets(lowLoot,bigPrizes,left)
+ moveTickets(smallWins,bigPrizes,left)
+ // If the 49% win cap blocked a transfer, low losses can still become better losses.
+ moveTickets(lowLoot,midLoot,75)
  const filtered=rows.filter(d=>d.slots>0)
  const wins=filtered.filter(d=>d.price>price).reduce((total,d)=>total+d.slots,0)
  const ties=filtered.filter(d=>d.even).reduce((total,d)=>total+d.slots,0)
@@ -4688,7 +4722,7 @@ function balanceDrops(raw,stock,price,pair,profile,feature){
  const maxPayout=Math.max(...filtered.map(d=>d.price))
  const bigSlots=filtered.filter(d=>isBig(d.price,price)).reduce((n,d)=>n+d.slots,0)
  if(sum>maxTotal||!wins||wins>4900||maxPayout>Math.max(ceiling,spotlight?.price||0))return unavailable
- return {drops:filtered.map(({price:_,listedPrice:__,...d})=>({...d,pct:d.slots/100})),winPct:wins/100,evenPct:ties/100,bigPct:bigSlots/100,coinPct:filtered.filter(d=>d.coin).reduce((n,d)=>n+d.slots,0)/100,featuredPct:featuredSlots/100,featuredPayout:spotlight?.price,rtp,maxPayout,available:true}
+ return {drops:filtered.map(({price:_,listedPrice:__,...d})=>({...d,pct:d.slots/100})),winPct:wins/100,evenPct:ties/100,bigPct:bigSlots/100,coinPct:filtered.filter(d=>d.coin).reduce((n,d)=>n+d.slots,0)/100,featuredPct:(special[0]?.slots||0)/100,featuredPayout:spotlight?.price,rtp,maxPayout,available:true}
 }
 export function catalogue({items,rate,rateTime,offline,usd=82.7937,usdDate='2026-12-12'},data=catalogueData){
  // Preserve indices 0..58 and append new families only after every existing model.
@@ -4760,7 +4794,7 @@ export function catalogue({items,rate,rateTime,offline,usd=82.7937,usdDate='2026
  })
  let hash=2166136261
  for(const g of gifts)hash=Math.imul(hash^g.price,16777619)
- return {cases,gifts,themes:activeThemes,rate,rateTime,starRate,usdDate,offline,revision:'v16.'+gifts.length+'.'+(hash>>>0).toString(36)}
+ return {cases,gifts,themes:activeThemes,rate,rateTime,starRate,usdDate,offline,revision:'v17.'+gifts.length+'.'+(hash>>>0).toString(36)}
 }
 export const initial=()=>({balance:DEMO_START,bag:[],version:randomUUID()})
 export function play(s,market,req,roll){
