@@ -298,6 +298,10 @@ dialog{touch-action:pan-x pan-y}
 .odds.oddsThree{grid-template-columns:repeat(3,minmax(0,1fr))}
 .oddsThree div{line-height:1.35}
 .refundHint{color:#74dfad!important;display:block;font-size:11px}
+.streakInfo{padding:9px 11px;margin:9px 0;border:1px solid var(--line);border-radius:11px;font-size:12px;line-height:1.45}
+.streakInfo b{color:#e8e8ed}
+.streakInfo.active{border-color:#74dfad88;background:#74dfad12}
+.streakInfo.active b{color:#74dfad}
 .caseActions .quick{display:flex;align-items:center;justify-content:center;gap:6px;color:var(--gold)}
 .caseActions svg,.upgradeNotice svg{width:17px;height:17px}
 .upgradeModes{margin:0 0 17px}
@@ -4099,7 +4103,16 @@ function photo(g,cls=''){
 }
 const CASE_PRICE_CAP=300_000, GIFT_PRICE_CAP=5_000_000, MAX_CHANCE=4700
 const DROP_ROLLS=10000, DROP_TARGET=0.94, DROP_LIMIT=0.96, DROP_WIN_CAP=3800, DROP_EVEN_SLOTS=1400, DROP_PROFIT_CAP=150_000
+const STREAK_LIMIT=3, GUARD_WIN_SLOTS=6000
 const payoutCap=price=>Math.min(price*3,price+DROP_PROFIT_CAP)
+const streakCount=(state,id)=>{
+ const count=state.caseStreaks?.[id]
+ return Number.isInteger(count)?Math.min(STREAK_LIMIT,Math.max(0,count)):0
+}
+const guardReady=(state,b)=>Boolean(b.guard?.drops.length&&streakCount(state,b.id)>=STREAK_LIMIT)
+const streakLabel=(state,b)=>guardReady(state,b)
+ ?'Защита активна на следующее открытие'
+ :'Минусы подряд: '+streakCount(state,b.id)+' из '+STREAK_LIMIT
 const quoteURL='https://tggifts.com/data/models-daily.json'
 const quoteCacheKey='trymore-model-quotes-v1', modelInterval=6*60*60*1000
 const normalKey=s=>s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
@@ -4259,7 +4272,8 @@ function purchase(b){
 }
 function box(id){
  const b=m.cases[id]
- const pool=b.drops.filter(d=>d.gift!==null).sort((x,y)=>dropPrice(y,b.pair)-dropPrice(x,b.pair))
+ const protectedNext=guardReady(state,b),shown=protectedNext?b.guard:b
+ const pool=shown.drops.filter(d=>d.gift!==null).sort((x,y)=>dropPrice(y,b.pair)-dropPrice(x,b.pair))
  const normalPool=pool.filter(d=>!d.even)
  const pairCard=d=>{
   const first=gift(d.gift),second=gift(d.second)
@@ -4267,11 +4281,11 @@ function box(id){
   return '<div class="gift"><div class="duo">'+photo(first,'lazy')+photo(second,'lazy')+'</div><em>'+pct(d.pct)+'</em><span>'+esc(title)+'</span><small>'+label(first)+' + '+label(second)+'</small><b>'+rub(dropPrice(d,true)-(d.refund||0)-(d.bonus||0))+'</b>'+refundHint(d.refund||d.bonus)+'</div>'
  }
  const section=(title,rows)=>rows.length?'<h3 class="section">'+title+' · '+rows.length+'</h3><div class="gifts">'+rows.map(d=>b.pair?pairCard(d):card(gift(d.gift),null,pct(d.pct),false,d.refund||d.bonus)).join('')+'</div>':''
- const winPct=b.winPct
+ const winPct=shown.winPct
  modal('<div class="caseTitle">'+art(id)+'<div><p>'+b.theme+'</p><h2>'+b.title+'</h2><p>'+pool.length+(b.pair?' пар · ':' подарков · ')+rub(b.price)+'</p></div></div>'+
- (b.available?'<div class="odds oddsThree"><div><b>'+pct(winPct)+'</b>В плюс</div><div><b>'+pct(b.evenPct)+'</b>В ноль</div><div><b>'+pct(100-winPct-b.evenPct)+'</b>В минус</div></div><div class="payoutSummary"><span>Средняя выплата: <b>'+pct(b.rtp)+'</b> от цены</span><span>Макс. дроп: <b>'+rub(b.maxPayout)+'</b></span></div>':'<p>Кейс недоступен: не удалось составить сбалансированный пул при текущих ценах.</p>')+
+ (b.available?'<div class="odds oddsThree"><div><b>'+pct(winPct)+'</b>В плюс</div><div><b>'+pct(shown.evenPct)+'</b>В ноль</div><div><b>'+pct(100-winPct-shown.evenPct)+'</b>В минус</div></div><div class="payoutSummary"><span>Средняя выплата следующего открытия: <b>'+pct(shown.rtp)+'</b> от цены</span><span>Макс. дроп: <b>'+rub(shown.maxPayout)+'</b></span></div>':'<p>Кейс недоступен: не удалось составить сбалансированный пул при текущих ценах.</p>')+
  (b.pair?'<p>В каждой попытке выпадает пара моделей. Ниже указана общая стоимость пары.</p>':'<p>Каждый кейс даёт один подарок. Его можно оставить или продать за тестовые рубли.</p>')+
- (b.available?'<p>«В ноль»: стоимость подарка и автоматический возврат на демобаланс вместе равны цене кейса на момент открытия.</p>':'')+
+ (b.available?'<div class="streakInfo'+(protectedNext?' active':'')+'"><b>'+streakLabel(state,b)+'</b><br>После '+STREAK_LIMIT+' минусов подряд следующее открытие этого кейса даст небольшой плюс или ноль. В серии ×2–5 попытки считаются по очереди; выше шансы только для следующей.</div><p>«В ноль»: стоимость подарка и автоматический возврат на демобаланс вместе равны цене кейса на момент открытия.</p>':'')+
  section('В ноль',pool.filter(d=>d.even))+section('За звёзды',normalPool.filter(d=>gift(d.gift).stars))+section(b.pair?'Пары подарков':'Коллекционные',normalPool.filter(d=>!gift(d.gift).stars)),purchase(b))
 }
 function inspect(uid){
@@ -4625,7 +4639,29 @@ function balanceDrops(raw,stock,price,pair){
  const rtp=100*sum/(price*DROP_ROLLS)
  const maxPayout=Math.max(...filtered.map(d=>d.price))
  if(sum>maxTotal||!wins||wins>DROP_WIN_CAP||ties!==DROP_EVEN_SLOTS||maxPayout>ceiling)return unavailable
- return {drops:filtered.map(({price:_,...d})=>({...d,pct:d.slots/100})),winPct:wins/100,evenPct:ties/100,rtp,maxPayout,available:true}
+ const publicRows=filtered.map(({price:_,...d})=>({...d,pct:d.slots/100}))
+ const modest=filtered.filter(d=>d.price>price&&d.price*100<=price*125)
+ const exactRows=filtered.filter(d=>d.even)
+ const guardWins=modest.length?GUARD_WIN_SLOTS:0
+ const spreadTickets=(group,budget)=>{
+  if(!group.length||!budget)return []
+  const total=group.reduce((n,d)=>n+d.slots,0)
+  const shares=group.map(d=>{
+   const product=d.slots*budget
+   return {...d,slots:Math.floor(product/total),fraction:product%total}
+  })
+  let remain=budget-shares.reduce((n,d)=>n+d.slots,0)
+  for(const d of [...shares].sort((a,b)=>b.fraction-a.fraction))if(remain>0){d.slots++;remain--}
+  return shares.filter(d=>d.slots>0)
+ }
+ const guardRows=[...spreadTickets(modest,guardWins),...spreadTickets(exactRows,DROP_ROLLS-guardWins)]
+ const guard={
+  drops:guardRows.map(({price:_,fraction,...d})=>({...d,pct:d.slots/100})),
+  winPct:guardWins/100,evenPct:(DROP_ROLLS-guardWins)/100,
+  rtp:guardRows.reduce((n,d)=>n+d.price*d.slots,0)/(price*100),
+  maxPayout:Math.max(...guardRows.map(d=>d.price))
+ }
+ return {drops:publicRows,winPct:wins/100,evenPct:ties/100,rtp,maxPayout,guard,available:true}
 }
 export function catalogue({items,rate,rateTime,offline,usd=82.7937,usdDate='2026-12-12'},data=catalogueData){
  // Preserve indices 0..58 and append new families only after every existing model.
@@ -4695,7 +4731,7 @@ export function catalogue({items,rate,rateTime,offline,usd=82.7937,usdDate='2026
  })
  let hash=2166136261
  for(const g of gifts)hash=Math.imul(hash^g.price,16777619)
- return {cases,gifts,themes:activeThemes,rate,rateTime,starRate,usdDate,offline,revision:'v9.'+gifts.length+'.'+(hash>>>0).toString(36)}
+ return {cases,gifts,themes:activeThemes,rate,rateTime,starRate,usdDate,offline,revision:'v10.'+gifts.length+'.'+(hash>>>0).toString(36)}
 }
 export const initial=()=>({balance:50000,bag:[],version:randomUUID()})
 export function play(s,market,req,roll){
@@ -4730,17 +4766,20 @@ export function play(s,market,req,roll){
   const cost=box.price*count
   if(cost>state.balance)throw Error('Недостаточно тестовых рублей')
   state.balance-=cost
+  if(!state.caseStreaks||typeof state.caseStreaks!=='object'||Array.isArray(state.caseStreaks))state.caseStreaks={}
   const rolls=Array.from({length:count},()=>{
+   const guarded=guardReady(state,box), drops=guarded?box.guard.drops:box.drops
    const draw=roll??randomInt(DROP_ROLLS)
    let edge=0
-   const index=box.drops.findIndex(d=>draw<(edge+=d.slots))
-   const won=box.drops[index].gift
-   const refund=box.drops[index].refund||0
-   const bonus=box.drops[index].bonus||0
-   return {index,won,uid:add(won),refund,bonus}
+   const index=drops.findIndex(d=>draw<(edge+=d.slots))
+   const d=drops[index],won=d.gift,refund=d.refund||0,bonus=d.bonus||0
+   const value=market.gifts[won].price+(box.pair?market.gifts[d.second].price:0)+refund+bonus
+   if(value<box.price)state.caseStreaks[box.id]=Math.min(STREAK_LIMIT,streakCount(state,box.id)+1)
+   else delete state.caseStreaks[box.id]
+   return {index,guarded,won,second:d.second,uid:add(won),refund,bonus}
   })
   const results=box.pair?rolls.flatMap(row=>{
-   const won=box.drops[row.index].second
+   const won=row.second
    return [row,{won,uid:add(won),index:row.index}]
   }):rolls
   state.lastOpening=results.map(row=>row.uid)
@@ -4850,9 +4889,10 @@ async function rollCase(b,r,mode){
  const reduced=motionReduced(),pace=timing[mode]
  const stop=reduced?4:mode==='fast'?10:34
  const rails=r.rolls.map(row=>{
+  const drops=row.guarded?b.guard.drops:b.drops
   const tiles=Array.from({length:stop+5},(_,i)=>{
    let n=Math.floor(Math.random()*DROP_ROLLS)
-   const d=i===stop?b.drops[row.index]:b.drops.find(x=>(n-=x.slots)<0)
+   const d=i===stop?drops[row.index]:drops.find(x=>(n-=x.slots)<0)
    const g=gift(d.gift)
    if(b.pair)return '<div class="tile"><div class="duo">'+photo(g)+photo(gift(d.second))+'</div><b>'+g.name+'</b><span>'+rub(dropPrice(d,true))+'</span></div>'
    return '<div class="tile">'+photo(g)+'<b>'+label(g)+'</b><span>'+rub(dropPrice(d,false))+'</span>'+'</div>'
@@ -4891,12 +4931,14 @@ function resultBox(r,id){
   const sell=sold?'<span class="sold">Продано</span>':btn('sellDrop:'+uid,'Продать','sellOne')
   return '<div class="loot">'+photo(g)+'<div><b>'+label(g)+'</b><p>'+(g.doc?g.name:'За звёзды')+'</p><strong class="gold">'+priceText(g)+'</strong></div>'+sell+'</div>'
  }).join('')
- const net='<div class="spread section"><b>Итог с учётом затрат</b><h3>'+(r.net===0?'В ноль · ':r.net>0?'+':'')+rub(r.net)+'</h3></div>'
+ const net='<div class="spread section"><b>Итог с учётом затрат</b><h3>'+(r.net===0?'В ноль · ':r.net>0?'+':'')+rub(r.net)+'</h3></div><p>Итог включает стоимость подарков. Чтобы зачислить их цену на демобаланс, продай подарки.</p>'
+ const protectedCount=r.rolls.filter(row=>row.guarded).length
+ const streak='<p class="streakInfo'+(guardReady(state,b)?' active':'')+'">'+(protectedCount?'Защита сработала: '+protectedCount+' из '+count+'. ':'')+streakLabel(state,b)+'.</p>'
  const soldCount=r.results.length-remaining.length
  const summary=soldCount?'<p class="soldTotal" role="status">Продано '+soldCount+' из '+r.results.length+' · Зачислено '+rub(r.net+r.cost-r.refunded-r.bonuses-total)+'</p>':''
  const bulk=r.results.length>1&&remaining.length?btn('sellSeries',(soldCount?'Продать оставшиеся':'Продать всё')+' · '+rub(total),'secondary sellSeries'):''
  const controls='<div class="saleActions">'+bulk+'<div class="row">'+btn('case:'+id,'К кейсу','secondary')+btn('open:'+id,'Ещё ×'+count+' · '+rub(r.cost),'primary',r.cost>state.balance)+'</div></div>'
- modal('<div class="result"><h2>'+b.title+' · ×'+count+'</h2><p>Списано '+rub(r.cost)+' · На балансе '+rub(state.balance)+'</p>'+(r.refunded?'<p class="refundHint">Возврат части стоимости: '+rub(r.refunded)+' уже на демобалансе</p>':'')+(r.bonuses?'<p class="refundHint">Бонус: '+rub(r.bonuses)+' уже на демобалансе</p>':'')+summary+prizes+net+'</div>',controls)
+ modal('<div class="result"><h2>'+b.title+' · ×'+count+'</h2><p>Списано '+rub(r.cost)+' · На балансе '+rub(state.balance)+'</p>'+(r.refunded?'<p class="refundHint">Возврат части стоимости: '+rub(r.refunded)+' уже на демобалансе</p>':'')+(r.bonuses?'<p class="refundHint">Бонус: '+rub(r.bonuses)+' уже на демобалансе</p>':'') +streak+summary+prizes+net+'</div>',controls)
 }
 async function sellResults(uid){
  if(!lastResult||busy)return
