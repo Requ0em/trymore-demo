@@ -4121,7 +4121,7 @@ function photo(g,cls=''){
  const src=typeof packed==='undefined'?path:packed[path]||path
  return '<img '+(g.remote?'referrerpolicy="no-referrer" ':'')+(cls==='lazy'||cls.startsWith('part')?'loading="lazy" ':'')+'alt="'+label(g)+'" class="'+cls+(g.stars?' starpic':g.doc?' sticker':'')+'" src="'+src+'">'
 }
-const CASE_PRICE_CAP=300_000, GIFT_PRICE_CAP=5_000_000, MAX_CHANCE=4700
+const CASE_PRICE_CAP=300_000, GIFT_PRICE_CAP=5_000_000, MAX_CHANCE=7500
 const DROP_ROLLS=10000, DROP_LIMIT=0.985, DROP_PROFIT_CAP=150_000, DEMO_START=5_000
 const PRICE_TIER_CAP=2200
 const PLUSH_RARE={min:3600,max:4000,slots:40,family:'toybear'}
@@ -4373,7 +4373,7 @@ function upgrade(){
  '<div class="upgradeModes" role="group" aria-label="Режим апгрейда">'+[['normal','Обычный'],['fast','Быстрый']].map(([mode,title])=>'<button class="secondary'+(upgradeMode===mode?' selected':'')+'" data-do="upgradeMode:'+mode+'" aria-pressed="'+(upgradeMode===mode)+'">'+title+'</button>').join('')+'</div>'+
  upgradeFormats()+upgradeMeter()+
  '<div class="row">'+slot(a,'sources','Твой подарок')+icon('right')+slot(b,'targets',b?'Цель · ×'+(b.price/a.price).toFixed(2):'Цель',!canUpgrade)+'</div><div class="row section">'+[1.5,2,3,5,10].map(n=>btn('mult:'+n,'×'+n,'secondary',!canUpgrade)).join('')+'</div>'+
- (canUpgrade?'<div class="upgradePresets"><small>Подобрать цель по шансу · без доплаты</small><div class="row">'+[10,20,30,40,47].map(n=>'<button class="secondary" data-do="presetChance:'+n+'" aria-pressed="'+(requestedChance===100*n)+'">'+n+'%</button>').join('')+'</div><form class="percentEntry" id="chanceForm"><label for="presetValue">Свой&nbsp;% <input id="presetValue" type="number" inputmode="decimal" min="0.01" max="'+MAX_CHANCE/100+'" step="0.01" placeholder="до '+MAX_CHANCE/100+'" value="'+(requestedChance==null?'':requestedChance/100)+'" required></label><button class="secondary">Подобрать</button></form><small id="chancePresetHint" aria-live="polite"></small></div>':'')+
+ (canUpgrade?'<div class="upgradePresets"><small>Подобрать цель по шансу · без доплаты</small><div class="row">'+[10,20,30,40,50,MAX_CHANCE/100].map(n=>'<button class="secondary" data-do="presetChance:'+n+'" aria-pressed="'+(requestedChance===100*n)+'">'+n+'%</button>').join('')+'</div><form class="percentEntry" id="chanceForm"><label for="presetValue">Свой&nbsp;% <input id="presetValue" type="number" inputmode="decimal" min="0.01" max="'+MAX_CHANCE/100+'" step="0.01" placeholder="до '+MAX_CHANCE/100+'" value="'+(requestedChance==null?'':requestedChance/100)+'" required></label><button class="secondary">Подобрать</button></form><small id="chancePresetHint" aria-live="polite"></small></div>':'')+
  (canUpgrade?'':'<p class="section" id="maxGiftHint">Это подарок максимальной стоимости. Выбери другой подарок для апгрейда или продай этот из инвентаря.</p>')+
  '<div class="boost" '+(!b?'hidden':'')+'><div class="spread"><label for="extra">Доплата из демобаланса</label><div class="cash"><input id="extra" inputmode="numeric" value="'+extra+'"> ₽</div></div><input id="boost" aria-label="Сумма доплаты" type="range" min="0" max="'+max+'" value="'+extra+'"><div class="spread muted"><span id="boostHint"></span><button data-do="maxExtra" class="gold">Макс.</button></div></div>'+
  btn('try',icon('up')+' Улучшить','primary block',!b)+upgradeNotice()+'</div>')
@@ -4386,7 +4386,7 @@ function upgrade(){
   $('.outcomeMeter').style.setProperty('--chance',chance+'%')
   const hint=$('#chancePresetHint')
   if(hint)hint.textContent=extra?'Шанс пересчитан с доплатой.':requestedChance!=null&&requestedChance!==Math.round(chance*100)?'Ближайшая цель даёт '+pct(chance)+'.':''
-  $('#boostHint').textContent=!b?'Сначала выбери цель':!max?(state.balance?'Шанс уже максимальный':'Баланс пуст'):'До '+rub(max)+' · потолок 47%'
+  $('#boostHint').textContent=!b?'Сначала выбери цель':!max?(state.balance?'Шанс уже максимальный':'Баланс пуст'):'До '+rub(max)+' · потолок '+pct(MAX_CHANCE/100)
   $('[data-do="try"]').textContent=extra?'Улучшить · доплата '+rub(extra):'Улучшить'
   if(!upgradeResult&&b)$('#upgradeNotice').textContent='При неудаче подарок сгорает. Доплата, если указана, списывается при попытке.'
  }
